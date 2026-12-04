@@ -50,9 +50,10 @@ export const useAuthStore = create(
 
       signIn: async ({ email, password }) => {
         set({ loading: true, authError: null });
+        const cleanEmail = email.trim().toLowerCase();
         if (isSupabaseConfigured && supabase) {
           const { data, error } = await supabase.auth.signInWithPassword({
-            email,
+            email: cleanEmail,
             password,
           });
           if (error) {
@@ -63,7 +64,7 @@ export const useAuthStore = create(
             .from('profiles')
             .select('*')
             .eq('id', data.user.id)
-            .single();
+            .maybeSingle();
 
           const userObj = profile || {
             id: data.user.id,
@@ -78,7 +79,6 @@ export const useAuthStore = create(
         }
 
         // Local demo mode fallback
-        const cleanEmail = email.trim().toLowerCase();
         const found = INITIAL_USERS.find((u) => u.email.toLowerCase() === cleanEmail);
         if (found) {
           set({ user: found, loading: false });
@@ -100,20 +100,27 @@ export const useAuthStore = create(
 
       signUp: async ({ email, password, fullName }) => {
         set({ loading: true, authError: null });
+        const cleanEmail = email.trim().toLowerCase();
+        const cleanName = fullName.trim() || 'KOVA Member';
         if (isSupabaseConfigured && supabase) {
           const { data, error } = await supabase.auth.signUp({
-            email,
+            email: cleanEmail,
             password,
-            options: { data: { full_name: fullName } },
+            options: { data: { full_name: cleanName } },
           });
           if (error) {
-            set({ loading: false, authError: error.message });
-            return { ok: false, error: error.message };
+            const msg =
+              error.code === 'email_address_invalid' ||
+              /is invalid/i.test(error.message || '')
+                ? `Supabase blocked "${cleanEmail}" (test addresses like test1@gmail.com are rejected by Supabase's email filter). Use a real email address, or continue in Local Test Mode below.`
+                : error.message;
+            set({ loading: false, authError: msg });
+            return { ok: false, error: msg };
           }
           const userObj = {
             id: data.user?.id || `usr-${Date.now()}`,
-            email,
-            full_name: fullName,
+            email: cleanEmail,
+            full_name: cleanName,
             role: 'customer',
             permissions: DEFAULT_PERMS,
             addresses: [],
@@ -124,8 +131,8 @@ export const useAuthStore = create(
 
         const newUser = {
           id: `usr-${Date.now()}`,
-          email: email.trim().toLowerCase(),
-          full_name: fullName.trim() || 'KOVA Member',
+          email: cleanEmail,
+          full_name: cleanName,
           phone: '',
           role: 'customer',
           permissions: DEFAULT_PERMS,
@@ -134,6 +141,23 @@ export const useAuthStore = create(
         };
         set({ user: newUser, loading: false });
         return { ok: true, user: newUser };
+      },
+
+      signUpLocalDemo: ({ email, fullName }) => {
+        const cleanEmail = (email || 'guest@kova.studio').trim().toLowerCase();
+        const cleanName = (fullName || '').trim() || cleanEmail.split('@')[0] || 'KOVA Member';
+        const demoUser = {
+          id: `usr-${Date.now()}`,
+          email: cleanEmail,
+          full_name: cleanName,
+          phone: '',
+          role: 'customer',
+          permissions: DEFAULT_PERMS,
+          addresses: [],
+          created_at: new Date().toISOString(),
+        };
+        set({ user: demoUser, loading: false, authError: null });
+        return demoUser;
       },
 
       signOut: async () => {

@@ -22,6 +22,8 @@ export function AccountPage() {
   const authError = useAuthStore((s) => s.authError);
   const signIn = useAuthStore((s) => s.signIn);
   const signUp = useAuthStore((s) => s.signUp);
+  const signUpLocalDemo = useAuthStore((s) => s.signUpLocalDemo);
+  const clearError = useAuthStore((s) => s.clearError);
   const signOut = useAuthStore((s) => s.signOut);
   const switchDemoAccount = useAuthStore((s) => s.switchDemoAccount);
   const addAddress = useAuthStore((s) => s.addAddress);
@@ -139,7 +141,10 @@ export function AccountPage() {
           <div className="flex border-b border-[#E5E5E0]">
             <button
               type="button"
-              onClick={() => setMode('signin')}
+              onClick={() => {
+                setMode('signin');
+                clearError();
+              }}
               className={`flex-1 pb-3 text-xs font-mono uppercase tracking-[0.14em] border-b-2 cursor-pointer ${
                 mode === 'signin'
                   ? 'border-[#111111] text-[#111111]'
@@ -150,7 +155,10 @@ export function AccountPage() {
             </button>
             <button
               type="button"
-              onClick={() => setMode('signup')}
+              onClick={() => {
+                setMode('signup');
+                clearError();
+              }}
               className={`flex-1 pb-3 text-xs font-mono uppercase tracking-[0.14em] border-b-2 cursor-pointer ${
                 mode === 'signup'
                   ? 'border-[#111111] text-[#111111]'
@@ -162,8 +170,19 @@ export function AccountPage() {
           </div>
 
           {authError && (
-            <div className="p-3 bg-red-50 border border-red-200 text-xs text-red-700">
-              {authError}
+            <div className="p-3 bg-red-50 border border-red-200 text-xs text-red-700 space-y-2.5">
+              <p>{authError}</p>
+              {form.email?.trim() && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    signUpLocalDemo({ email: form.email, fullName: form.fullName })
+                  }
+                  className="px-3 py-1.5 bg-[#111111] text-white font-mono text-[10px] uppercase tracking-[0.12em] hover:bg-[#2A2A2A] cursor-pointer"
+                >
+                  Continue in Local Test Mode ({form.email.trim()})
+                </button>
+              )}
             </div>
           )}
 
