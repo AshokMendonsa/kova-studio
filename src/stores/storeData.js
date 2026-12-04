@@ -10,17 +10,20 @@ import {
 } from '../data/products';
 import {
   fetchAllFromSupabase,
+  fetchProfilesFromSupabase,
   syncProductCreate,
   syncProductUpdate,
   syncProductDelete,
   syncOrderCreate,
   syncOrderStatus,
   syncStoreSettings,
+  syncUserRoleAndPermissions,
   syncSimpleInsert,
   syncSimpleUpdate,
   syncSimpleDelete,
   syncActivityLog,
 } from '../lib/supabaseSync';
+import { isSupabaseConfigured } from '../lib/supabase';
 
 export const INITIAL_BRANDS = [
   {
@@ -167,11 +170,11 @@ export const useStoreData = create(
       brands: INITIAL_BRANDS,
       dealers: INITIAL_DEALERS,
       banners: INITIAL_BANNERS,
-      activityLogs: INITIAL_ACTIVITY_LOGS,
+      activityLogs: isSupabaseConfigured ? [] : INITIAL_ACTIVITY_LOGS,
       products: INITIAL_PRODUCTS,
       coupons: INITIAL_COUPONS,
-      orders: INITIAL_ORDERS,
-      users: INITIAL_USERS,
+      orders: isSupabaseConfigured ? [] : INITIAL_ORDERS,
+      users: isSupabaseConfigured ? [] : INITIAL_USERS,
       storeSettings: DEFAULT_STORE_SETTINGS,
       supabaseHydrated: false,
 
@@ -186,11 +189,31 @@ export const useStoreData = create(
           coupons: remote.coupons || state.coupons,
           banners: remote.banners || state.banners,
           storeSettings: remote.storeSettings || state.storeSettings,
-          orders: remote.orders?.length ? remote.orders : state.orders,
-          users: remote.users || state.users,
-          activityLogs: remote.activityLogs || state.activityLogs,
+          orders: remote.orders,
+          users: remote.users,
+          activityLogs: remote.activityLogs,
           supabaseHydrated: true,
         }));
+      },
+
+      clearPrivateDataOnLogout: () => {
+        set({
+          orders: isSupabaseConfigured ? [] : INITIAL_ORDERS,
+          users: isSupabaseConfigured ? [] : INITIAL_USERS,
+          activityLogs: isSupabaseConfigured ? [] : INITIAL_ACTIVITY_LOGS,
+          supabaseHydrated: false,
+        });
+      },
+
+      refreshUsersFromSupabase: async () => {
+        if (!isSupabaseConfigured) {
+          return { ok: true, data: get().users };
+        }
+        const res = await fetchProfilesFromSupabase();
+        if (res.ok && res.data) {
+          set({ users: res.data });
+        }
+        return res;
       },
 
       // --- ACTIVITY LOGS & NOTIFICATIONS ---
@@ -553,21 +576,36 @@ export const useStoreData = create(
         return newUser;
       },
 
-      updateUserRoleAndPermissions: (userId, role, permissions) => {
-        const target = get().users.find((u) => u.id === userId);
+      updateUserRoleAndPermissions: async (userId, role, permissions) => {
+        const prevUsers = get().users;
+        const target = prevUsers.find((u) => u.id === userId);
+        // Optimistic UI update
         set({
-          users: get().users.map((u) =>
+          users: prevUsers.map((u) =>
             u.id === userId ? { ...u, role, permissions } : u
           ),
-          activityLogs: [
-            makeLog({
-              action: 'RBAC_UPDATED',
-              entity: 'profiles',
-              message: `Updated RBAC role (${role}) for ${target?.full_name || userId}.`,
-            }),
-            ...(get().activityLogs || []),
-          ].slice(0, 100),
         });
+
+        const res = await syncUserRoleAndPermissions(userId, role, permissions);
+        if (!res.ok) {
+          // Revert optimistic change if Supabase rejected (e.g. RLS)
+          set({ users: prevUsers });
+          return { ok: false, error: res.error };
+        }
+
+        const logEntry = makeLog({
+          action: 'RBAC_UPDATED',
+          entity: 'profiles',
+          message: `Updated RBAC role (${role}) for ${target?.full_name || target?.email || userId}.`,
+        });
+        set((state) => ({
+          users: res.data
+            ? state.users.map((u) => (u.id === userId ? res.data : u))
+            : state.users,
+          activityLogs: [logEntry, ...(state.activityLogs || [])].slice(0, 100),
+        }));
+        syncActivityLog(logEntry);
+        return { ok: true, data: res.data };
       },
 
       // --- COUPONS CRUD ---
@@ -637,7 +675,7 @@ export const useStoreData = create(
           brands: INITIAL_BRANDS,
           dealers: INITIAL_DEALERS,
           banners: INITIAL_BANNERS,
-          activityLogs: INITIAL_ACTIVITY_LOGS,
+          activityLogs: isSupabaseConfigured ? [] : INITIAL_ACTIVITY_LOGS,
           products: INITIAL_PRODUCTS,
           coupons: INITIAL_COUPONS,
           orders: INITIAL_ORDERS,

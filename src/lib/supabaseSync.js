@@ -57,19 +57,81 @@ export async function fetchAllFromSupabase() {
       coupons: coupons?.length ? coupons : null,
       banners: banners?.length ? banners : null,
       storeSettings: storeSettings || null,
-      orders: hydratedOrders,
-      users: profiles?.length ? profiles : null,
-      activityLogs: activityLogs?.length
+      orders: Array.isArray(orders) ? hydratedOrders : [],
+      users: Array.isArray(profiles) ? profiles : [],
+      activityLogs: Array.isArray(activityLogs)
         ? activityLogs.map((l) => ({
             ...l,
             actor: l.actor_name,
             role: l.actor_role,
           }))
-        : null,
+        : [],
     };
   } catch {
     return null;
   }
+}
+
+export async function fetchProfilesFromSupabase() {
+  if (!isSupabaseConfigured || !supabase) {
+    return { ok: false, data: null, error: 'Supabase is not configured.' };
+  }
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('*')
+    .order('created_at', { ascending: false });
+  if (error) {
+    return { ok: false, data: null, error: error.message };
+  }
+  return { ok: true, data: data || [] };
+}
+
+export async function syncUserRoleAndPermissions(userId, role, permissions) {
+  if (!isSupabaseConfigured || !supabase) {
+    return { ok: true, localOnly: true };
+  }
+  if (!isUuid(userId)) {
+    return { ok: false, error: 'Cannot update role: user is not a registered Supabase profile.' };
+  }
+  const { data, error } = await supabase
+    .from('profiles')
+    .update({ role, permissions })
+    .eq('id', userId)
+    .select()
+    .maybeSingle();
+
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+  if (!data) {
+    return {
+      ok: false,
+      error: 'Permission denied by Supabase RLS. Ensure your signed-in account has role = admin in public.profiles.',
+    };
+  }
+  return { ok: true, data };
+}
+
+export async function syncProfileDetails(userId, patch) {
+  if (!isSupabaseConfigured || !supabase || !isUuid(userId)) {
+    return { ok: true, localOnly: true };
+  }
+  const cleanPatch = {};
+  if ('full_name' in patch) cleanPatch.full_name = patch.full_name;
+  if ('phone' in patch) cleanPatch.phone = patch.phone;
+  if ('addresses' in patch) cleanPatch.addresses = patch.addresses;
+
+  const { data, error } = await supabase
+    .from('profiles')
+    .update(cleanPatch)
+    .eq('id', userId)
+    .select()
+    .maybeSingle();
+
+  if (error) {
+    return { ok: false, error: error.message };
+  }
+  return { ok: true, data };
 }
 
 export async function syncProductCreate(product) {

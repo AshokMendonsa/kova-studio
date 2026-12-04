@@ -11,6 +11,9 @@ import {
   Package,
   MailCheck,
   RefreshCw,
+  Pencil,
+  Check,
+  KeyRound,
 } from 'lucide-react';
 import { useAuthStore } from '../../stores/authStore';
 import { useStoreData } from '../../stores/storeData';
@@ -25,18 +28,53 @@ export function AccountPage() {
   const authMessage = useAuthStore((s) => s.authMessage);
   const pendingConfirmationEmail = useAuthStore((s) => s.pendingConfirmationEmail);
   const resendCooldownUntil = useAuthStore((s) => s.resendCooldownUntil);
+  const recoveryMode = useAuthStore((s) => s.recoveryMode);
+
   const signIn = useAuthStore((s) => s.signIn);
   const signUp = useAuthStore((s) => s.signUp);
   const resendConfirmation = useAuthStore((s) => s.resendConfirmation);
   const clearPendingConfirmation = useAuthStore((s) => s.clearPendingConfirmation);
-  const signUpLocalDemo = useAuthStore((s) => s.signUpLocalDemo);
+  const requestPasswordReset = useAuthStore((s) => s.requestPasswordReset);
+  const updatePassword = useAuthStore((s) => s.updatePassword);
   const clearError = useAuthStore((s) => s.clearError);
   const signOut = useAuthStore((s) => s.signOut);
   const switchDemoAccount = useAuthStore((s) => s.switchDemoAccount);
+  const updateProfile = useAuthStore((s) => s.updateProfile);
   const addAddress = useAuthStore((s) => s.addAddress);
   const removeAddress = useAuthStore((s) => s.removeAddress);
 
+  const orders = useStoreData((s) => s.orders);
+  const usersDirectory = useStoreData((s) => s.users);
+
+  const [mode, setMode] = useState('signin'); // 'signin' | 'signup' | 'forgot'
+  const [form, setForm] = useState({ fullName: '', email: '', password: '' });
+  const [newPassword, setNewPassword] = useState('');
+  const [invoiceOrder, setInvoiceOrder] = useState(null);
   const [cooldownLeft, setCooldownLeft] = useState(0);
+
+  const [editingProfile, setEditingProfile] = useState(false);
+  const [profileForm, setProfileForm] = useState({
+    full_name: user?.full_name || '',
+    phone: user?.phone || '',
+  });
+  const [profileNotice, setProfileNotice] = useState('');
+
+  const [showAddrForm, setShowAddrForm] = useState(false);
+  const [addrForm, setAddrForm] = useState({
+    label: 'Home',
+    line1: '',
+    city: '',
+    state: 'Karnataka',
+    pincode: '',
+    zone: 'Metro',
+  });
+
+  useEffect(() => {
+    setProfileForm({
+      full_name: user?.full_name || '',
+      phone: user?.phone || '',
+    });
+  }, [user]);
 
   useEffect(() => {
     const update = () => {
@@ -49,39 +87,44 @@ export function AccountPage() {
     return () => clearInterval(id);
   }, [resendCooldownUntil]);
 
-  const orders = useStoreData((s) => s.orders);
-  const usersDirectory = useStoreData((s) => s.users);
-
-  const [mode, setMode] = useState('signin');
-  const [form, setForm] = useState({ fullName: '', email: '', password: '' });
-  const [invoiceOrder, setInvoiceOrder] = useState(null);
-
-  const [showAddrForm, setShowAddrForm] = useState(false);
-  const [addrForm, setAddrForm] = useState({
-    label: 'Home',
-    line1: '',
-    city: '',
-    state: 'Karnataka',
-    pincode: '',
-    zone: 'Metro',
-  });
-
   const handleAuthSubmit = async (e) => {
     e.preventDefault();
     if (mode === 'signin') {
       await signIn({ email: form.email, password: form.password });
-    } else {
+    } else if (mode === 'signup') {
       await signUp({
         email: form.email,
         password: form.password,
         fullName: form.fullName,
       });
+    } else if (mode === 'forgot') {
+      await requestPasswordReset(form.email);
     }
   };
 
-  const handleAddAddress = (e) => {
+  const handlePasswordRecoverySubmit = async (e) => {
     e.preventDefault();
-    addAddress(addrForm);
+    if (newPassword.length < 6) return;
+    await updatePassword(newPassword);
+    setNewPassword('');
+  };
+
+  const handleSaveProfile = async (e) => {
+    e.preventDefault();
+    setProfileNotice('');
+    const res = await updateProfile(profileForm);
+    if (res.ok) {
+      setEditingProfile(false);
+      setProfileNotice('Profile updated.');
+      setTimeout(() => setProfileNotice(''), 2500);
+    } else if (res.error) {
+      setProfileNotice(res.error);
+    }
+  };
+
+  const handleAddAddress = async (e) => {
+    e.preventDefault();
+    await addAddress(addrForm);
     setShowAddrForm(false);
     setAddrForm({
       label: 'Home',
@@ -121,18 +164,16 @@ export function AccountPage() {
         )}
       </div>
 
-      {/* Supabase Configuration Notice */}
+      {/* Offline Demo Switcher (only shown when Supabase is NOT configured) */}
       {!isSupabaseConfigured && (
         <div className="bg-white border border-[#E5E5E0] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-start gap-3 text-xs">
             <Info className="w-4 h-4 text-[#6B6B6B] shrink-0 mt-0.5" />
             <div>
-              <p className="font-medium text-[#111111]">
-                Running in Local Demo Mode
-              </p>
+              <p className="font-medium text-[#111111]">Offline Demo Mode</p>
               <p className="text-[#6B6B6B] mt-0.5">
-                Database authentication is running locally. Use the quick RBAC switcher below to
-                test Customer, Staff, and Admin journeys.
+                Database authentication is not configured in this environment. Use the RBAC
+                switcher to preview Customer, Staff, and Admin views.
               </p>
             </div>
           </div>
@@ -199,32 +240,19 @@ export function AccountPage() {
           {authError && (
             <div className="p-3 bg-red-50 border border-red-200 text-xs text-red-700 space-y-2.5">
               <p>{authError}</p>
-              <div className="flex flex-wrap gap-2">
-                {pendingConfirmationEmail && (
-                  <button
-                    type="button"
-                    disabled={loading || cooldownLeft > 0}
-                    onClick={() => resendConfirmation(pendingConfirmationEmail)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#2D4A3E] text-white font-mono text-[10px] uppercase tracking-[0.12em] disabled:opacity-50 cursor-pointer"
-                  >
-                    <RefreshCw className="w-3 h-3" />
-                    {cooldownLeft > 0
-                      ? `Resend in ${cooldownLeft}s`
-                      : 'Resend Confirmation Email'}
-                  </button>
-                )}
-                {form.email?.trim() && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      signUpLocalDemo({ email: form.email, fullName: form.fullName })
-                    }
-                    className="px-3 py-1.5 bg-[#111111] text-white font-mono text-[10px] uppercase tracking-[0.12em] hover:bg-[#2A2A2A] cursor-pointer"
-                  >
-                    Continue in Local Test Mode ({form.email.trim()})
-                  </button>
-                )}
-              </div>
+              {pendingConfirmationEmail && (
+                <button
+                  type="button"
+                  disabled={loading || cooldownLeft > 0}
+                  onClick={() => resendConfirmation(pendingConfirmationEmail)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#2D4A3E] text-white font-mono text-[10px] uppercase tracking-[0.12em] disabled:opacity-50 cursor-pointer"
+                >
+                  <RefreshCw className="w-3 h-3" />
+                  {cooldownLeft > 0
+                    ? `Resend in ${cooldownLeft}s`
+                    : 'Resend Confirmation Email'}
+                </button>
+              )}
             </div>
           )}
 
@@ -292,243 +320,352 @@ export function AccountPage() {
                 className="w-full px-3.5 py-2.5 border border-[#E5E5E0] focus:outline-none focus:border-[#111111]"
               />
             </div>
-            <div>
-              <label className="block font-mono uppercase tracking-[0.12em] text-[#6B6B6B] mb-1">
-                Password
-              </label>
-              <input
-                required
-                type="password"
-                minLength={6}
-                value={form.password}
-                onChange={(e) => setForm({ ...form, password: e.target.value })}
-                className="w-full px-3.5 py-2.5 border border-[#E5E5E0] focus:outline-none focus:border-[#111111]"
-              />
-            </div>
+            {mode !== 'forgot' && (
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="font-mono uppercase tracking-[0.12em] text-[#6B6B6B]">
+                    Password
+                  </label>
+                  {mode === 'signin' && isSupabaseConfigured && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMode('forgot');
+                        clearError();
+                      }}
+                      className="font-mono text-[10px] uppercase text-[#6B6B6B] hover:text-[#111111] underline cursor-pointer"
+                    >
+                      Forgot password?
+                    </button>
+                  )}
+                </div>
+                <input
+                  required
+                  type="password"
+                  minLength={6}
+                  value={form.password}
+                  onChange={(e) => setForm({ ...form, password: e.target.value })}
+                  className="w-full px-3.5 py-2.5 border border-[#E5E5E0] focus:outline-none focus:border-[#111111]"
+                />
+              </div>
+            )}
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-3.5 bg-[#111111] text-white font-mono uppercase tracking-[0.14em] hover:bg-[#2A2A2A] cursor-pointer"
+              className="w-full py-3.5 bg-[#111111] text-white font-mono uppercase tracking-[0.14em] hover:bg-[#2A2A2A] cursor-pointer disabled:opacity-50"
             >
               {loading
-                ? 'Authenticating...'
+                ? 'Please wait...'
                 : mode === 'signin'
                 ? 'Sign In'
-                : 'Create Account'}
+                : mode === 'signup'
+                ? 'Create Account'
+                : 'Send Password Reset Link'}
             </button>
+            {mode === 'forgot' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('signin');
+                  clearError();
+                }}
+                className="w-full py-2.5 border border-[#E5E5E0] font-mono uppercase tracking-[0.12em] text-[#6B6B6B] hover:border-[#111111] cursor-pointer"
+              >
+                Back to Sign In
+              </button>
+            )}
           </form>
-
-          <div className="pt-3 border-t border-[#E5E5E0] flex items-center justify-between gap-2 text-[11px] font-mono text-[#6B6B6B]">
-            <span>Testing without email limits?</span>
-            <button
-              type="button"
-              onClick={() =>
-                signUpLocalDemo({
-                  email: form.email || 'guest@kova.studio',
-                  fullName: form.fullName || 'KOVA Test Member',
-                })
-              }
-              className="underline text-[#111111] hover:opacity-80 cursor-pointer"
-            >
-              Quick Local Sign-In
-            </button>
-          </div>
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          {/* Profile & Addresses */}
-          <div className="space-y-6">
-            <div className="bg-white border border-[#E5E5E0] p-6 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="font-mono text-[10px] uppercase tracking-[0.14em] px-2 py-0.5 border border-[#E5E5E0] bg-[#F9F8F6]">
-                  Role: {user.role}
-                </span>
-                <Shield className="w-4 h-4 text-[#2D4A3E]" />
+        <div className="space-y-6">
+          {/* Password Recovery Banner when returning from email reset link */}
+          {recoveryMode && (
+            <form
+              onSubmit={handlePasswordRecoverySubmit}
+              className="bg-white border border-[#111111] p-6 space-y-4 text-xs"
+            >
+              <div className="flex items-center gap-2 font-mono uppercase tracking-[0.14em] text-[#2D4A3E]">
+                <KeyRound className="w-4 h-4" /> Set New Password
               </div>
-              <h2 className="text-lg font-semibold">{user.full_name}</h2>
-              <p className="text-xs text-[#6B6B6B]">{user.email}</p>
-
-              {(user.role === 'admin' || user.role === 'staff') && (
-                <div className="pt-3 border-t border-[#E5E5E0] flex flex-wrap gap-2">
-                  {user.role === 'admin' && (
-                    <Link
-                      to="/admin"
-                      className="px-3 py-1.5 bg-[#111111] text-white font-mono text-[11px] uppercase tracking-[0.1em]"
-                    >
-                      Open Admin Panel
-                    </Link>
-                  )}
-                  <Link
-                    to="/staff"
-                    className="px-3 py-1.5 border border-[#111111] font-mono text-[11px] uppercase tracking-[0.1em]"
-                  >
-                    Open Staff Panel
-                  </Link>
-                </div>
-              )}
-            </div>
-
-            {/* Saved Addresses */}
-            <div className="bg-white border border-[#E5E5E0] p-6 space-y-4">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold flex items-center gap-2">
-                  <MapPin className="w-4 h-4" /> Saved Addresses
-                </h3>
+              <div className="flex flex-col sm:flex-row gap-3">
+                <input
+                  required
+                  type="password"
+                  minLength={6}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="Enter new password (min 6 characters)"
+                  className="flex-1 px-3.5 py-2.5 border border-[#E5E5E0] focus:outline-none focus:border-[#111111]"
+                />
                 <button
-                  type="button"
-                  onClick={() => setShowAddrForm((v) => !v)}
-                  className="inline-flex items-center gap-1 font-mono text-[11px] uppercase hover:underline cursor-pointer"
+                  type="submit"
+                  disabled={loading}
+                  className="px-5 py-2.5 bg-[#111111] text-white font-mono uppercase tracking-[0.12em] cursor-pointer"
                 >
-                  <Plus className="w-3.5 h-3.5" /> Add
+                  Update Password
                 </button>
               </div>
+            </form>
+          )}
 
-              {showAddrForm && (
-                <form onSubmit={handleAddAddress} className="space-y-2.5 text-xs pt-2">
-                  <input
-                    required
-                    placeholder="Label (Home / Studio)"
-                    value={addrForm.label}
-                    onChange={(e) => setAddrForm({ ...addrForm, label: e.target.value })}
-                    className="w-full px-3 py-2 border border-[#E5E5E0]"
-                  />
-                  <input
-                    required
-                    placeholder="Street Address"
-                    value={addrForm.line1}
-                    onChange={(e) => setAddrForm({ ...addrForm, line1: e.target.value })}
-                    className="w-full px-3 py-2 border border-[#E5E5E0]"
-                  />
-                  <div className="grid grid-cols-2 gap-2">
+          {authMessage && !recoveryMode && (
+            <div className="p-3.5 bg-[#2D4A3E]/8 border border-[#2D4A3E]/30 text-xs text-[#2D4A3E] flex items-center gap-2">
+              <Check className="w-4 h-4 shrink-0" />
+              <span>{authMessage}</span>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            {/* Profile & Addresses */}
+            <div className="space-y-6">
+              <div className="bg-white border border-[#E5E5E0] p-6 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono text-[10px] uppercase tracking-[0.14em] px-2 py-0.5 border border-[#E5E5E0] bg-[#F9F8F6]">
+                    Role: {user.role}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setEditingProfile((v) => !v)}
+                      className="p-1 border border-[#E5E5E0] hover:border-[#111111] cursor-pointer"
+                      title="Edit profile"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                    <Shield className="w-4 h-4 text-[#2D4A3E]" />
+                  </div>
+                </div>
+
+                {editingProfile ? (
+                  <form onSubmit={handleSaveProfile} className="space-y-2.5 text-xs pt-1">
                     <input
                       required
-                      placeholder="City"
-                      value={addrForm.city}
-                      onChange={(e) => setAddrForm({ ...addrForm, city: e.target.value })}
+                      value={profileForm.full_name}
+                      onChange={(e) =>
+                        setProfileForm({ ...profileForm, full_name: e.target.value })
+                      }
+                      placeholder="Full Name"
+                      className="w-full px-3 py-2 border border-[#E5E5E0]"
+                    />
+                    <input
+                      value={profileForm.phone}
+                      onChange={(e) =>
+                        setProfileForm({ ...profileForm, phone: e.target.value })
+                      }
+                      placeholder="Phone (+91 ...)"
+                      className="w-full px-3 py-2 font-mono border border-[#E5E5E0]"
+                    />
+                    <div className="flex gap-2">
+                      <button
+                        type="submit"
+                        className="flex-1 py-2 bg-[#111111] text-white font-mono uppercase text-[10px] tracking-[0.12em] cursor-pointer"
+                      >
+                        Save Profile
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditingProfile(false)}
+                        className="px-3 py-2 border border-[#E5E5E0] font-mono uppercase text-[10px] cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <>
+                    <h2 className="text-lg font-semibold">{user.full_name}</h2>
+                    <p className="text-xs text-[#6B6B6B]">{user.email}</p>
+                    {user.phone && (
+                      <p className="font-mono text-[11px] text-[#6B6B6B]">{user.phone}</p>
+                    )}
+                    {profileNotice && (
+                      <p className="font-mono text-[11px] text-[#2D4A3E]">{profileNotice}</p>
+                    )}
+                  </>
+                )}
+
+                {(user.role === 'admin' || user.role === 'staff') && (
+                  <div className="pt-3 border-t border-[#E5E5E0] flex flex-wrap gap-2">
+                    {user.role === 'admin' && (
+                      <Link
+                        to="/admin"
+                        className="px-3 py-1.5 bg-[#111111] text-white font-mono text-[11px] uppercase tracking-[0.1em]"
+                      >
+                        Open Admin Panel
+                      </Link>
+                    )}
+                    <Link
+                      to="/staff"
+                      className="px-3 py-1.5 border border-[#111111] font-mono text-[11px] uppercase tracking-[0.1em]"
+                    >
+                      Open Staff Panel
+                    </Link>
+                  </div>
+                )}
+              </div>
+
+              {/* Saved Addresses */}
+              <div className="bg-white border border-[#E5E5E0] p-6 space-y-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-semibold flex items-center gap-2">
+                    <MapPin className="w-4 h-4" /> Saved Addresses
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setShowAddrForm((v) => !v)}
+                    className="inline-flex items-center gap-1 font-mono text-[11px] uppercase hover:underline cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> Add
+                  </button>
+                </div>
+
+                {showAddrForm && (
+                  <form onSubmit={handleAddAddress} className="space-y-2.5 text-xs pt-2">
+                    <input
+                      required
+                      placeholder="Label (Home / Studio)"
+                      value={addrForm.label}
+                      onChange={(e) => setAddrForm({ ...addrForm, label: e.target.value })}
                       className="w-full px-3 py-2 border border-[#E5E5E0]"
                     />
                     <input
                       required
-                      placeholder="Pincode"
-                      value={addrForm.pincode}
-                      onChange={(e) => setAddrForm({ ...addrForm, pincode: e.target.value })}
-                      className="w-full px-3 py-2 font-mono border border-[#E5E5E0]"
+                      placeholder="Street Address"
+                      value={addrForm.line1}
+                      onChange={(e) => setAddrForm({ ...addrForm, line1: e.target.value })}
+                      className="w-full px-3 py-2 border border-[#E5E5E0]"
                     />
-                  </div>
-                  <select
-                    value={addrForm.state}
-                    onChange={(e) => setAddrForm({ ...addrForm, state: e.target.value })}
-                    className="w-full px-3 py-2 border border-[#E5E5E0] bg-white"
-                  >
-                    {INDIAN_STATES.map((st) => (
-                      <option key={st} value={st}>
-                        {st}
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    type="submit"
-                    className="w-full py-2 bg-[#111111] text-white font-mono uppercase tracking-[0.12em] cursor-pointer"
-                  >
-                    Save Address
-                  </button>
-                </form>
-              )}
-
-              <div className="space-y-3">
-                {(user.addresses || []).map((addr) => (
-                  <div
-                    key={addr.id}
-                    className="p-3.5 bg-[#F9F8F6] border border-[#E5E5E0] text-xs flex justify-between gap-3"
-                  >
-                    <div>
-                      <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#6B6B6B]">
-                        {addr.label}
-                      </p>
-                      <p className="font-medium mt-0.5">{addr.line1}</p>
-                      <p className="text-[#6B6B6B]">
-                        {addr.city}, {addr.state} — {addr.pincode}
-                      </p>
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        required
+                        placeholder="City"
+                        value={addrForm.city}
+                        onChange={(e) => setAddrForm({ ...addrForm, city: e.target.value })}
+                        className="w-full px-3 py-2 border border-[#E5E5E0]"
+                      />
+                      <input
+                        required
+                        placeholder="Pincode"
+                        value={addrForm.pincode}
+                        onChange={(e) => setAddrForm({ ...addrForm, pincode: e.target.value })}
+                        className="w-full px-3 py-2 font-mono border border-[#E5E5E0]"
+                      />
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => removeAddress(addr.id)}
-                      className="text-[#6B6B6B] hover:text-red-600 self-start cursor-pointer"
-                      aria-label="Remove address"
+                    <select
+                      value={addrForm.state}
+                      onChange={(e) => setAddrForm({ ...addrForm, state: e.target.value })}
+                      className="w-full px-3 py-2 border border-[#E5E5E0] bg-white"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
+                      {INDIAN_STATES.map((st) => (
+                        <option key={st} value={st}>
+                          {st}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="submit"
+                      className="w-full py-2 bg-[#111111] text-white font-mono uppercase tracking-[0.12em] cursor-pointer"
+                    >
+                      Save Address
                     </button>
-                  </div>
-                ))}
-                {(!user.addresses || user.addresses.length === 0) && (
-                  <p className="text-xs text-[#6B6B6B]">No saved addresses yet.</p>
+                  </form>
                 )}
-              </div>
-            </div>
-          </div>
 
-          {/* Order History */}
-          <div className="lg:col-span-2 bg-white border border-[#E5E5E0]">
-            <div className="px-6 py-4 border-b border-[#E5E5E0] flex items-center gap-2">
-              <Package className="w-4 h-4" />
-              <h2 className="text-base font-semibold">Order History</h2>
-            </div>
-
-            {myOrders.length === 0 ? (
-              <div className="p-10 text-center space-y-3">
-                <p className="text-sm text-[#6B6B6B]">You have not placed any orders yet.</p>
-                <Link
-                  to="/shop"
-                  className="inline-block px-5 py-2.5 bg-[#111111] text-white text-xs font-mono uppercase tracking-[0.14em]"
-                >
-                  Browse Catalog
-                </Link>
-              </div>
-            ) : (
-              <div className="divide-y divide-[#E5E5E0]">
-                {myOrders.map((order) => (
-                  <div key={order.id} className="p-6 space-y-4">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="space-y-3">
+                  {(user.addresses || []).map((addr) => (
+                    <div
+                      key={addr.id}
+                      className="p-3.5 bg-[#F9F8F6] border border-[#E5E5E0] text-xs flex justify-between gap-3"
+                    >
                       <div>
-                        <p className="font-mono text-sm font-semibold">{order.order_number}</p>
-                        <p className="font-mono text-[11px] text-[#6B6B6B]">
-                          {new Date(order.created_at).toLocaleDateString('en-IN')} ·{' '}
-                          {order.payment_method.toUpperCase()}
+                        <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#6B6B6B]">
+                          {addr.label}
+                        </p>
+                        <p className="font-medium mt-0.5">{addr.line1}</p>
+                        <p className="text-[#6B6B6B]">
+                          {addr.city}, {addr.state} — {addr.pincode}
                         </p>
                       </div>
-                      <div className="flex items-center gap-3">
-                        <span className="font-mono text-[11px] uppercase px-2.5 py-1 border border-[#E5E5E0] bg-[#F9F8F6]">
-                          {order.status}
-                        </span>
-                        <span className="font-mono text-sm font-semibold">
-                          {formatINR(order.total_amount)}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setInvoiceOrder(order)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[#E5E5E0] hover:border-[#111111] font-mono text-[11px] cursor-pointer"
-                        >
-                          <FileText className="w-3.5 h-3.5" /> Invoice
-                        </button>
+                      <button
+                        type="button"
+                        onClick={() => removeAddress(addr.id)}
+                        className="text-[#6B6B6B] hover:text-red-600 self-start cursor-pointer"
+                        aria-label="Remove address"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                  {(!user.addresses || user.addresses.length === 0) && (
+                    <p className="text-xs text-[#6B6B6B]">No saved addresses yet.</p>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Order History */}
+            <div className="lg:col-span-2 bg-white border border-[#E5E5E0]">
+              <div className="px-6 py-4 border-b border-[#E5E5E0] flex items-center gap-2">
+                <Package className="w-4 h-4" />
+                <h2 className="text-base font-semibold">Order History</h2>
+              </div>
+
+              {myOrders.length === 0 ? (
+                <div className="p-10 text-center space-y-3">
+                  <p className="text-sm text-[#6B6B6B]">You have not placed any orders yet.</p>
+                  <Link
+                    to="/shop"
+                    className="inline-block px-5 py-2.5 bg-[#111111] text-white text-xs font-mono uppercase tracking-[0.14em]"
+                  >
+                    Browse Catalog
+                  </Link>
+                </div>
+              ) : (
+                <div className="divide-y divide-[#E5E5E0]">
+                  {myOrders.map((order) => (
+                    <div key={order.id} className="p-6 space-y-4">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <p className="font-mono text-sm font-semibold">{order.order_number}</p>
+                          <p className="font-mono text-[11px] text-[#6B6B6B]">
+                            {new Date(order.created_at).toLocaleDateString('en-IN')} ·{' '}
+                            {order.payment_method.toUpperCase()}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-3">
+                          <span className="font-mono text-[11px] uppercase px-2.5 py-1 border border-[#E5E5E0] bg-[#F9F8F6]">
+                            {order.status}
+                          </span>
+                          <span className="font-mono text-sm font-semibold">
+                            {formatINR(order.total_amount)}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setInvoiceOrder(order)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[#E5E5E0] hover:border-[#111111] font-mono text-[11px] cursor-pointer"
+                          >
+                            <FileText className="w-3.5 h-3.5" /> Invoice
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="space-y-1.5 text-xs text-[#6B6B6B]">
+                        {(order.items || []).map((item, idx) => (
+                          <div key={idx} className="flex justify-between">
+                            <span>
+                              {item.quantity}× {item.product_name} ({item.variant_name})
+                            </span>
+                            <span className="font-mono text-[#111111]">
+                              {formatINR(item.line_total)}
+                            </span>
+                          </div>
+                        ))}
                       </div>
                     </div>
-
-                    <div className="space-y-1.5 text-xs text-[#6B6B6B]">
-                      {(order.items || []).map((item, idx) => (
-                        <div key={idx} className="flex justify-between">
-                          <span>
-                            {item.quantity}× {item.product_name} ({item.variant_name})
-                          </span>
-                          <span className="font-mono text-[#111111]">
-                            {formatINR(item.line_total)}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}

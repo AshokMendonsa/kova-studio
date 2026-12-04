@@ -1,6 +1,8 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { syncProfileDetails } from '../lib/supabaseSync';
+import { useStoreData } from './storeData';
 import { INITIAL_USERS } from '../data/products';
 
 const DEFAULT_PERMS = {
@@ -11,6 +13,27 @@ const DEFAULT_PERMS = {
 };
 
 let authListenerBound = false;
+
+function purgeClientSessionStorage() {
+  try {
+    localStorage.removeItem('kova-auth-storage');
+    localStorage.removeItem('kova-store-data');
+    for (const key of Object.keys(localStorage)) {
+      if (key.startsWith('sb-') || key.includes('supabase.auth')) {
+        localStorage.removeItem(key);
+      }
+    }
+    sessionStorage.removeItem('kova_pending_stripe_order');
+    sessionStorage.removeItem('kova_pending_stripe_intent');
+    for (const key of Object.keys(sessionStorage)) {
+      if (key.startsWith('sb-') || key.includes('supabase.auth')) {
+        sessionStorage.removeItem(key);
+      }
+    }
+  } catch {
+    // Ignore storage access restrictions
+  }
+}
 
 async function fetchProfileForSession(sessionUser) {
   if (!sessionUser || !supabase) return null;
@@ -25,6 +48,7 @@ async function fetchProfileForSession(sessionUser) {
       id: sessionUser.id,
       email: sessionUser.email,
       full_name: sessionUser.user_metadata?.full_name || 'KOVA Member',
+      phone: '',
       role: 'customer',
       permissions: DEFAULT_PERMS,
       addresses: [],
@@ -38,14 +62,14 @@ function parseFriendlyAuthError(error, cleanEmail) {
 
   if (code === 'email_address_invalid' || /email address .* is invalid/i.test(rawMsg)) {
     return {
-      message: `Supabase rejected "${cleanEmail}" (test addresses like test1@gmail.com are blocked by Supabase's email filter). Use a real email address, or continue in Local Test Mode below.`,
+      message: `Email "${cleanEmail}" was rejected. Please use a valid real email address.`,
       isUnconfirmed: false,
     };
   }
   if (code === 'over_email_send_rate_limit' || /rate limit/i.test(rawMsg)) {
     return {
       message:
-        'Supabase email rate limit reached (2 confirmation emails/hr on default SMTP). Wait briefly, use a custom SMTP in Supabase, or continue in Local Test Mode below.',
+        'Email rate limit reached on the auth mail server. Please wait a few minutes or configure Custom SMTP in Supabase Auth settings.',
       isUnconfirmed: false,
     };
   }
@@ -57,8 +81,8 @@ function parseFriendlyAuthError(error, cleanEmail) {
   }
   if (/user already registered/i.test(rawMsg)) {
     return {
-      message: `An account for ${cleanEmail} already exists. Please sign in or resend confirmation if you haven't verified yet.`,
-      isUnconfirmed: true,
+      message: `An account for ${cleanEmail} already exists. Please sign in or reset your password.`,
+      isUnconfirmed: false,
     };
   }
   return { message: rawMsg, isUnconfirmed: false };
@@ -73,39 +97,59 @@ export const useAuthStore = create(
       authMessage: null,
       pendingConfirmationEmail: null,
       resendCooldownUntil: 0,
+      recoveryMode: false,
 
       initAuth: async () => {
         if (!isSupabaseConfigured || !supabase) return;
 
-        // Inspect URL for confirmation callback (?code=..., #access_token=..., or ?error_description=...)
         const url = new URL(window.location.href);
         const hashParams = new URLSearchParams(url.hash.replace(/^#/, ''));
         const errDesc =
           url.searchParams.get('error_description') || hashParams.get('error_description');
+        const linkType = url.searchParams.get('type') || hashParams.get('type');
         const hasAuthCallback =
           url.searchParams.has('code') ||
           hashParams.has('access_token') ||
-          url.searchParams.get('type') === 'signup' ||
-          hashParams.get('type') === 'signup';
+          linkType === 'signup' ||
+          linkType === 'recovery';
 
         if (!authListenerBound) {
           authListenerBound = true;
           supabase.auth.onAuthStateChange(async (event, session) => {
             if (event === 'SIGNED_OUT') {
-              set({ user: null });
+              purgeClientSessionStorage();
+              useStoreData.getState().clearPrivateDataOnLogout();
+              set({
+                user: null,
+                pendingConfirmationEmail: null,
+                recoveryMode: false,
+              });
               return;
             }
-            if (session?.user && (event === 'SIGNED_IN' || event === 'USER_UPDATED')) {
+            if (event === 'PASSWORD_RECOVERY') {
+              set({
+                recoveryMode: true,
+                authError: null,
+                authMessage: 'Enter a new password for your account below.',
+              });
+            }
+            if (
+              session?.user &&
+              (event === 'SIGNED_IN' || event === 'USER_UPDATED' || event === 'PASSWORD_RECOVERY')
+            ) {
               const profile = await fetchProfileForSession(session.user);
               set((state) => ({
                 user: profile,
                 authError: null,
                 pendingConfirmationEmail: null,
                 authMessage:
-                  state.pendingConfirmationEmail || hasAuthCallback
+                  event === 'PASSWORD_RECOVERY'
+                    ? 'Enter a new password for your account below.'
+                    : state.pendingConfirmationEmail || linkType === 'signup'
                     ? 'Email confirmed! Your account is now active.'
                     : state.authMessage,
               }));
+              useStoreData.getState().hydrateFromSupabase();
             }
           });
         }
@@ -119,7 +163,6 @@ export const useAuthStore = create(
           return;
         }
 
-        // getSession() waits for Supabase detectSessionInUrl (PKCE ?code= or hash tokens) to finish
         const {
           data: { session },
           error: sessionError,
@@ -135,10 +178,10 @@ export const useAuthStore = create(
         }
 
         if (!session?.user) {
-          const currentUser = get().user;
-          // Preserve explicit Local Test Mode accounts across reloads, otherwise clear stale session
-          if (currentUser && !String(currentUser.id).startsWith('usr-')) {
-            set({ user: null });
+          if (get().user) {
+            purgeClientSessionStorage();
+            useStoreData.getState().clearPrivateDataOnLogout();
+            set({ user: null, pendingConfirmationEmail: null, recoveryMode: false });
           }
           return;
         }
@@ -147,10 +190,12 @@ export const useAuthStore = create(
         set({
           user: profile,
           pendingConfirmationEmail: null,
-          ...(hasAuthCallback
+          recoveryMode: linkType === 'recovery' ? true : get().recoveryMode,
+          ...(linkType === 'signup'
             ? { authMessage: 'Email confirmed! Your account is now active.', authError: null }
             : {}),
         });
+        useStoreData.getState().hydrateFromSupabase();
       },
 
       setUser: (user) => set({ user, authError: null }),
@@ -185,27 +230,17 @@ export const useAuthStore = create(
             authError: null,
             pendingConfirmationEmail: null,
           });
+          await useStoreData.getState().hydrateFromSupabase();
           return { ok: true, user: userObj };
         }
 
-        // Local demo mode fallback
         const found = INITIAL_USERS.find((u) => u.email.toLowerCase() === cleanEmail);
         if (found) {
           set({ user: found, loading: false });
           return { ok: true, user: found };
         }
-        const customUser = {
-          id: `usr-${Date.now()}`,
-          email: cleanEmail,
-          full_name: cleanEmail.split('@')[0].replace(/[._]/g, ' '),
-          phone: '',
-          role: 'customer',
-          permissions: DEFAULT_PERMS,
-          addresses: [],
-          created_at: new Date().toISOString(),
-        };
-        set({ user: customUser, loading: false });
-        return { ok: true, user: customUser };
+        set({ loading: false, authError: 'Account not found in offline demo directory.' });
+        return { ok: false, error: 'Account not found.' };
       },
 
       signUp: async ({ email, password, fullName }) => {
@@ -234,25 +269,23 @@ export const useAuthStore = create(
             return { ok: false, error: parsed.message };
           }
 
-          // When Confirm Email is ON, Supabase returns an empty identities array if email is already registered
           if (data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
-            const msg = `An account for ${cleanEmail} already exists. Please sign in or resend confirmation if unverified.`;
+            const msg = `An account for ${cleanEmail} already exists. Please sign in or reset your password.`;
             set({
               loading: false,
               authError: msg,
-              pendingConfirmationEmail: cleanEmail,
+              pendingConfirmationEmail: null,
             });
             return { ok: false, error: msg };
           }
 
-          // Confirmation required (session is null until user clicks email link)
           if (data?.user && !data?.session) {
             set({
               loading: false,
               authError: null,
               pendingConfirmationEmail: cleanEmail,
               resendCooldownUntil: Date.now() + 60000,
-              authMessage: `Confirmation email sent to ${cleanEmail}. Click the link in your inbox (or spam folder) to activate your account.`,
+              authMessage: `Confirmation link sent to ${cleanEmail}. Click the link in your inbox (or spam folder) to activate your account.`,
             });
             return { ok: true, needsConfirmation: true, email: cleanEmail };
           }
@@ -264,6 +297,7 @@ export const useAuthStore = create(
             pendingConfirmationEmail: null,
             authMessage: 'Account created and signed in.',
           });
+          await useStoreData.getState().hydrateFromSupabase();
           return { ok: true, user: userObj };
         }
 
@@ -305,56 +339,99 @@ export const useAuthStore = create(
           loading: false,
           pendingConfirmationEmail: cleanEmail,
           resendCooldownUntil: Date.now() + 60000,
-          authMessage: `Verification request sent for ${cleanEmail}. Check inbox/spam (note: Supabase only sends mail if "Confirm email" is ON in Supabase Auth and within SMTP limits).`,
+          authMessage: `Verification email requested for ${cleanEmail}. Check inbox and spam.`,
         });
         return { ok: true };
       },
 
-      signUpLocalDemo: ({ email, fullName }) => {
-        const cleanEmail = (email || 'guest@kova.studio').trim().toLowerCase();
-        const cleanName = (fullName || '').trim() || cleanEmail.split('@')[0] || 'KOVA Member';
-        const demoUser = {
-          id: `usr-${Date.now()}`,
-          email: cleanEmail,
-          full_name: cleanName,
-          phone: '',
-          role: 'customer',
-          permissions: DEFAULT_PERMS,
-          addresses: [],
-          created_at: new Date().toISOString(),
-        };
-        set({
-          user: demoUser,
-          loading: false,
-          authError: null,
-          authMessage: null,
-          pendingConfirmationEmail: null,
+      requestPasswordReset: async (email) => {
+        if (!isSupabaseConfigured || !supabase) {
+          return { ok: false, error: 'Password reset requires live Supabase Auth.' };
+        }
+        const cleanEmail = email.trim().toLowerCase();
+        if (!cleanEmail) return { ok: false, error: 'Please enter your email address.' };
+
+        set({ loading: true, authError: null, authMessage: null });
+        const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
+          redirectTo: `${window.location.origin}/account?type=recovery`,
         });
-        return demoUser;
+
+        if (error) {
+          const parsed = parseFriendlyAuthError(error, cleanEmail);
+          set({ loading: false, authError: parsed.message });
+          return { ok: false, error: parsed.message };
+        }
+
+        set({
+          loading: false,
+          authMessage: `Password reset link sent to ${cleanEmail}. Open the link in your email to set a new password.`,
+        });
+        return { ok: true };
+      },
+
+      updatePassword: async (newPassword) => {
+        if (!isSupabaseConfigured || !supabase) {
+          return { ok: false, error: 'Password update requires live Supabase Auth.' };
+        }
+        set({ loading: true, authError: null, authMessage: null });
+        const { error } = await supabase.auth.updateUser({ password: newPassword });
+        if (error) {
+          set({ loading: false, authError: error.message });
+          return { ok: false, error: error.message };
+        }
+        set({
+          loading: false,
+          recoveryMode: false,
+          authMessage: 'Password updated successfully.',
+        });
+        return { ok: true };
       },
 
       signOut: async () => {
-        if (isSupabaseConfigured && supabase) {
-          await supabase.auth.signOut();
+        try {
+          if (isSupabaseConfigured && supabase) {
+            await supabase.auth.signOut({ scope: 'local' });
+          }
+        } finally {
+          purgeClientSessionStorage();
+          useStoreData.getState().clearPrivateDataOnLogout();
+          set({
+            user: null,
+            loading: false,
+            authError: null,
+            authMessage: null,
+            pendingConfirmationEmail: null,
+            resendCooldownUntil: 0,
+            recoveryMode: false,
+          });
         }
-        set({
-          user: null,
-          authError: null,
-          authMessage: null,
-          pendingConfirmationEmail: null,
-        });
       },
 
       switchDemoAccount: (userProfile) => {
-        set({
-          user: userProfile,
-          authError: null,
-          authMessage: null,
-          pendingConfirmationEmail: null,
-        });
+        if (isSupabaseConfigured) return;
+        set({ user: userProfile, authError: null, authMessage: null });
       },
 
-      addAddress: (address) => {
+      updateProfile: async ({ full_name, phone }) => {
+        const current = get().user;
+        if (!current) return { ok: false, error: 'Not signed in.' };
+        const patch = {
+          full_name: full_name.trim() || current.full_name,
+          phone: (phone || '').trim(),
+        };
+        set({ user: { ...current, ...patch } });
+        const res = await syncProfileDetails(current.id, patch);
+        if (!res.ok) {
+          set({ user: current });
+          return { ok: false, error: res.error };
+        }
+        if (res.data) {
+          set({ user: res.data });
+        }
+        return { ok: true };
+      },
+
+      addAddress: async (address) => {
         const current = get().user;
         if (!current) return;
         const nextAddresses = [
@@ -362,17 +439,21 @@ export const useAuthStore = create(
           { ...address, id: `addr-${Date.now()}` },
         ];
         set({ user: { ...current, addresses: nextAddresses } });
+        const res = await syncProfileDetails(current.id, { addresses: nextAddresses });
+        if (!res.ok) {
+          set({ user: current });
+        }
       },
 
-      removeAddress: (addressId) => {
+      removeAddress: async (addressId) => {
         const current = get().user;
         if (!current) return;
-        set({
-          user: {
-            ...current,
-            addresses: (current.addresses || []).filter((a) => a.id !== addressId),
-          },
-        });
+        const nextAddresses = (current.addresses || []).filter((a) => a.id !== addressId);
+        set({ user: { ...current, addresses: nextAddresses } });
+        const res = await syncProfileDetails(current.id, { addresses: nextAddresses });
+        if (!res.ok) {
+          set({ user: current });
+        }
       },
 
       syncPermissionsFromDirectory: (usersList) => {
@@ -392,6 +473,9 @@ export const useAuthStore = create(
     }),
     {
       name: 'kova-auth-storage',
+      partialize: (state) => ({
+        user: state.user,
+      }),
     }
   )
 );
