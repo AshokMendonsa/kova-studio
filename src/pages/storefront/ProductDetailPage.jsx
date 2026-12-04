@@ -425,7 +425,7 @@ export function ProductDetailPage() {
       )}
 
       {/* Mobile Sticky Purchase Bar */}
-      <div className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-t border-[#E5E5E0] px-4 py-3 flex items-center justify-between gap-4">
+      <div className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-t border-[#E5E5E0] px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex items-center justify-between gap-4">
         <div className="min-w-0">
           <p className="text-xs font-medium truncate">{product.name}</p>
           <p className="font-mono text-sm font-semibold">{formatINR(shownPrice)}</p>

@@ -64,15 +64,15 @@ export function QuickViewModal({ product, initialVariantIdx = 0, onClose }) {
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#111111]/45 backdrop-blur-xs flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-[#111111]/45 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-3xl bg-[#F9F8F6] border border-[#E5E5E0] grid grid-cols-1 md:grid-cols-12 overflow-hidden max-h-[90vh]"
+        className="w-full max-w-3xl bg-[#F9F8F6] border border-[#E5E5E0] grid grid-cols-1 md:grid-cols-12 overflow-y-auto md:overflow-hidden max-h-[92dvh]"
         onClick={(e) => e.stopPropagation()}
       >
         <div
-          className="md:col-span-6 relative aspect-[4/5] md:aspect-auto md:min-h-[420px] border-b md:border-b-0 md:border-r border-[#E5E5E0] overflow-hidden transition-colors duration-300"
+          className="md:col-span-6 relative aspect-[4/3] md:aspect-auto md:min-h-[420px] border-b md:border-b-0 md:border-r border-[#E5E5E0] overflow-hidden transition-colors duration-300 shrink-0"
           style={{ backgroundColor: preview.backdropColor }}
         >
           <SafeImage

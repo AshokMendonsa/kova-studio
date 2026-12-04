@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { Scale, X, Plus, Trash2 } from 'lucide-react';
 import { useUserPrefsStore, formatConfiguredPrice } from '../stores/userPrefsStore';
 import { useStoreData } from '../stores/storeData';
@@ -18,6 +18,8 @@ export function QuickCompareDrawer() {
   const openCart = useCartStore((s) => s.openCart);
 
   const [open, setOpen] = useState(false);
+  const { pathname } = useLocation();
+  const isProductPage = pathname.startsWith('/product/');
 
   const compareProducts = compareIds
     .map((id) => products.find((p) => p.id === id))
@@ -32,7 +34,11 @@ export function QuickCompareDrawer() {
   return (
     <>
       {/* Compact Sticky Comparison Dock */}
-      <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 max-w-2xl w-[calc(100%-2rem)] bg-[#111111] text-white border border-[#111111] px-4 py-2.5 shadow-lg flex items-center justify-between gap-3">
+      <div
+        className={`fixed left-1/2 -translate-x-1/2 z-40 max-w-2xl w-[calc(100%-1.5rem)] bg-[#111111] text-white border border-[#111111] px-3 sm:px-4 py-2.5 shadow-lg flex items-center justify-between gap-2 sm:gap-3 ${
+          isProductPage ? 'bottom-20 md:bottom-4' : 'bottom-4'
+        }`}
+      >
         <div className="flex items-center gap-3 min-w-0">
           <Scale className="w-4 h-4 shrink-0 text-[#C8C5BE]" />
           <div className="flex items-center gap-2 overflow-x-auto">
@@ -77,11 +83,11 @@ export function QuickCompareDrawer() {
       {/* Comparison Matrix Modal */}
       {open && (
         <div
-          className="fixed inset-0 z-50 bg-[#111111]/45 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-[#111111]/45 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
           onClick={() => setOpen(false)}
         >
           <div
-            className="w-full max-w-4xl bg-white border border-[#E5E5E0] max-h-[88vh] flex flex-col"
+            className="w-full max-w-4xl bg-white border border-[#E5E5E0] max-h-[92dvh] flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="px-6 py-4 border-b border-[#E5E5E0] flex items-center justify-between bg-[#F9F8F6]">

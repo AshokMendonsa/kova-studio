@@ -70,14 +70,14 @@ export function HomePage() {
       )}
 
       {/* Single High-Impact Hero (No auto-playing carousels) */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-16 sm:pt-12 sm:pb-24">
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-12 sm:pt-12 sm:pb-20">
         <div className="grid grid-cols-1 lg:grid-cols-12 border border-[#E5E5E0] bg-white">
-          <div className="lg:col-span-6 p-8 sm:p-12 lg:p-14 flex flex-col justify-between">
+          <div className="lg:col-span-6 p-6 sm:p-12 lg:p-14 flex flex-col justify-between">
             <div>
-              <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-[#6B6B6B] mb-5">
+              <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-[#6B6B6B] mb-4 sm:mb-5">
                 {hero.eyebrow || 'Collection 04 · Objects for Deep Focus'}
               </p>
-              <h1 className="text-4xl sm:text-5xl lg:text-[54px] font-semibold leading-[1.03] tracking-[-0.03em] text-[#111111]">
+              <h1 className="text-3xl sm:text-5xl lg:text-[54px] font-semibold leading-[1.03] tracking-[-0.03em] text-[#111111]">
                 {hero.title || 'Precision tools for the modern ritual.'}
               </h1>
               <p className="mt-6 text-sm sm:text-base text-[#6B6B6B] leading-relaxed max-w-md">
@@ -104,7 +104,7 @@ export function HomePage() {
             </div>
           </div>
 
-          <div className="lg:col-span-6 relative min-h-[340px] lg:min-h-[540px] border-t lg:border-t-0 lg:border-l border-[#E5E5E0] overflow-hidden bg-[#EFECE6]">
+          <div className="lg:col-span-6 relative min-h-[260px] sm:min-h-[340px] lg:min-h-[540px] border-t lg:border-t-0 lg:border-l border-[#E5E5E0] overflow-hidden bg-[#EFECE6]">
             <SafeImage
               src={
                 hero.image_url ||
@@ -128,8 +128,8 @@ export function HomePage() {
       </section>
 
       {/* Featured Bento Grid */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-20">
-        <div className="flex items-end justify-between mb-8">
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-12 sm:pb-20">
+        <div className="flex items-end justify-between mb-6 sm:mb-8">
           <div>
             <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#6B6B6B] mb-1">
               Curated Environments
@@ -144,7 +144,7 @@ export function HomePage() {
           </Link>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 auto-rows-[240px]">
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 auto-rows-[200px] sm:auto-rows-[240px]">
           {BENTO_CATEGORIES.map((tile) => {
             const count = products.filter((p) => p.category_slug === tile.slug).length;
             return (
@@ -173,8 +173,8 @@ export function HomePage() {
       </section>
 
       {/* Best Sellers 4-Column Grid */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-20">
-        <div className="flex items-end justify-between mb-8">
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-12 sm:pb-20">
+        <div className="flex items-end justify-between mb-6 sm:mb-8">
           <div>
             <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#6B6B6B] mb-1">
               Studio Essentials
@@ -199,7 +199,7 @@ export function HomePage() {
       {/* Editorial 3-Column Brand Strip */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 md:grid-cols-3 border border-[#E5E5E0] bg-white divide-y md:divide-y-0 md:divide-x divide-[#E5E5E0]">
-          <div className="p-8 space-y-3">
+          <div className="p-6 sm:p-8 space-y-3">
             <Layers className="w-5 h-5 text-[#111111]" />
             <h3 className="text-base font-semibold">Honest Materials</h3>
             <p className="text-xs text-[#6B6B6B] leading-relaxed">
@@ -207,7 +207,7 @@ export function HomePage() {
               decades of tactile patina.
             </p>
           </div>
-          <div className="p-8 space-y-3">
+          <div className="p-6 sm:p-8 space-y-3">
             <Truck className="w-5 h-5 text-[#111111]" />
             <h3 className="text-base font-semibold">
               Complimentary Shipping &gt; ₹{storeSettings.free_shipping_threshold}
@@ -217,7 +217,7 @@ export function HomePage() {
               for business &amp; personal buyers.
             </p>
           </div>
-          <div className="p-8 space-y-3">
+          <div className="p-6 sm:p-8 space-y-3">
             <ShieldCheck className="w-5 h-5 text-[#111111]" />
             <h3 className="text-base font-semibold">2-Year Studio Warranty</h3>
             <p className="text-xs text-[#6B6B6B] leading-relaxed">

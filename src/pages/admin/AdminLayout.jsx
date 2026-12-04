@@ -167,7 +167,7 @@ export function AdminLayout() {
       </aside>
 
       {/* Main Content */}
-      <main className="flex-1 min-w-0 p-4 sm:p-8 lg:p-10 max-w-7xl">
+      <main className="flex-1 min-w-0 p-4 sm:p-8 lg:p-10 max-w-7xl overflow-x-hidden">
         <Outlet />
       </main>
     </div>

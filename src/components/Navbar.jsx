@@ -19,6 +19,7 @@ export function Navbar() {
   const items = useCartStore((s) => s.items);
   const openCart = useCartStore((s) => s.openCart);
   const user = useAuthStore((s) => s.user);
+  const signOut = useAuthStore((s) => s.signOut);
   const savedCount = useUserPrefsStore((s) => s.savedIds.length);
   const [searchOpen, setSearchOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -69,7 +70,7 @@ export function Navbar() {
           </nav>
 
           {/* Right Utilities */}
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex items-center gap-1 sm:gap-2.5">
             {user?.role === 'admin' && (
               <Link
                 to="/admin"
@@ -153,42 +154,61 @@ export function Navbar() {
               animate={{ x: 0 }}
               exit={{ x: '-100%' }}
               transition={{ type: 'spring', stiffness: 320, damping: 32 }}
-              className="relative z-10 w-72 bg-[#F9F8F6] border-r border-[#E5E5E0] h-full p-6 flex flex-col justify-between"
+              className="relative z-10 w-[84vw] max-w-xs bg-[#F9F8F6] border-r border-[#E5E5E0] h-full p-6 flex flex-col justify-between overflow-y-auto"
             >
               <div>
-                <div className="flex items-center justify-between pb-6 border-b border-[#E5E5E0]">
+                <div className="flex items-center justify-between pb-5 border-b border-[#E5E5E0]">
                   <KovaLogo variant="full" />
                   <button
                     type="button"
                     onClick={() => setMobileOpen(false)}
-                    className="p-1.5 border border-[#E5E5E0] bg-white"
+                    aria-label="Close menu"
+                    className="p-2 border border-[#E5E5E0] bg-white cursor-pointer"
                   >
                     <X className="w-4 h-4" />
                   </button>
                 </div>
-                <nav className="py-6 space-y-4">
-                  {NAV_LINKS.map((link) => (
+                <nav className="py-5 space-y-3">
+                  {[
+                    ...NAV_LINKS,
+                    { to: '/shop?category=audio', label: 'Audio' },
+                    { to: '/shop?category=lighting', label: 'Lighting' },
+                  ].map((link) => (
                     <Link
                       key={link.label}
                       to={link.to}
                       onClick={() => setMobileOpen(false)}
-                      className="block text-base font-medium text-[#111111]"
+                      className="block py-1 text-base font-medium text-[#111111]"
                     >
                       {link.label}
                     </Link>
                   ))}
-                  <Link
-                    to="/account"
-                    onClick={() => setMobileOpen(false)}
-                    className="block text-base font-medium text-[#111111] pt-4 border-t border-[#E5E5E0]"
-                  >
-                    Account &amp; Orders
-                  </Link>
+                  <div className="pt-4 border-t border-[#E5E5E0] space-y-3">
+                    <Link
+                      to="/account?tab=saved"
+                      onClick={() => setMobileOpen(false)}
+                      className="flex items-center justify-between text-sm font-medium text-[#111111]"
+                    >
+                      <span>Saved Objects</span>
+                      {savedCount > 0 && (
+                        <span className="font-mono text-[11px] px-2 py-0.5 bg-[#111111] text-white">
+                          {savedCount}
+                        </span>
+                      )}
+                    </Link>
+                    <Link
+                      to="/account"
+                      onClick={() => setMobileOpen(false)}
+                      className="block text-sm font-medium text-[#111111]"
+                    >
+                      Account, Orders &amp; Settings
+                    </Link>
+                  </div>
                   {(user?.role === 'staff' || user?.role === 'admin') && (
                     <Link
                       to="/staff"
                       onClick={() => setMobileOpen(false)}
-                      className="block font-mono text-xs uppercase tracking-[0.14em] text-[#6B6B6B]"
+                      className="block pt-2 font-mono text-xs uppercase tracking-[0.14em] text-[#6B6B6B]"
                     >
                       Staff Workspace
                     </Link>
@@ -204,9 +224,23 @@ export function Navbar() {
                   )}
                 </nav>
               </div>
-              <p className="font-mono text-[11px] text-[#6B6B6B]">
-                KOVA STUDIO · BENGALURU
-              </p>
+              <div className="space-y-3 pt-4 border-t border-[#E5E5E0]">
+                {user && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await signOut();
+                      setMobileOpen(false);
+                    }}
+                    className="w-full py-2.5 border border-red-200 bg-red-50/50 text-red-700 font-mono text-[11px] uppercase tracking-[0.12em] cursor-pointer"
+                  >
+                    Sign Out
+                  </button>
+                )}
+                <p className="font-mono text-[11px] text-[#6B6B6B]">
+                  KOVA STUDIO · BENGALURU
+                </p>
+              </div>
             </motion.div>
           </div>
         )}

@@ -172,11 +172,11 @@ export function ProductCard({ product, activeColorFilter = 'all', onQuickView })
         </div>
       </Link>
 
-      <div className="p-4 flex-1 flex flex-col justify-between gap-3">
+      <div className="p-3 sm:p-4 flex-1 flex flex-col justify-between gap-2.5 sm:gap-3">
         <div>
           <div className="flex items-start justify-between gap-2">
             <Link to={`/product/${product.slug}?variant=${selectedVariantIdx}`} className="block min-w-0">
-              <h3 className="text-sm font-medium text-[#111111] leading-snug group-hover:underline">
+              <h3 className="text-xs sm:text-sm font-medium text-[#111111] leading-snug group-hover:underline">
                 {product.name}
               </h3>
             </Link>
@@ -194,9 +194,9 @@ export function ProductCard({ product, activeColorFilter = 'all', onQuickView })
           <p className="text-xs text-[#6B6B6B] mt-1 line-clamp-1">{product.subtitle}</p>
         </div>
 
-        <div className="flex items-center justify-between pt-2 border-t border-[#E5E5E0]">
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E5E5E0]">
           {/* Interactive Color Swatches */}
-          <div className="flex items-center gap-1.5" role="radiogroup" aria-label={`Select ${product.name} finish`}>
+          <div className="flex items-center gap-1.5 min-w-0" role="radiogroup" aria-label={`Select ${product.name} finish`}>
             {variants.slice(0, 4).map((v, idx) => {
               const isSelected = selectedVariantIdx === idx;
               return (
@@ -212,7 +212,7 @@ export function ProductCard({ product, activeColorFilter = 'all', onQuickView })
                     e.stopPropagation();
                     setSelectedVariantIdx(idx);
                   }}
-                  className={`w-3.5 h-3.5 rounded-full border cursor-pointer transition-all ${
+                  className={`w-3.5 h-3.5 rounded-full border cursor-pointer transition-all shrink-0 ${
                     isSelected
                       ? 'border-[#111111] ring-1 ring-[#111111] ring-offset-1 scale-110'
                       : 'border-[#111111]/25 hover:border-[#111111]'
@@ -221,7 +221,7 @@ export function ProductCard({ product, activeColorFilter = 'all', onQuickView })
                 />
               );
             })}
-            <span className="font-mono text-[10px] text-[#6B6B6B] ml-1 truncate max-w-[80px]">
+            <span className="hidden sm:inline font-mono text-[10px] text-[#6B6B6B] ml-1 truncate max-w-[80px]">
               {activeVariant.name}
             </span>
           </div>
@@ -231,7 +231,7 @@ export function ProductCard({ product, activeColorFilter = 'all', onQuickView })
             whileTap={{ scale: 0.98 }}
             disabled={outOfStock}
             onClick={handleQuickAdd}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-mono uppercase tracking-[0.1em] border transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 text-[10px] sm:text-[11px] font-mono uppercase tracking-[0.1em] border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               outOfStock
                 ? 'border-[#E5E5E0] text-[#6B6B6B] cursor-not-allowed'
                 : added

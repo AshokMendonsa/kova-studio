@@ -143,12 +143,12 @@ export function ShopPage() {
       </div>
 
       {/* Filter Pills + Search + Sort */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-8">
-        <div className="flex flex-wrap gap-2">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-6 sm:mb-8">
+        <div className="flex flex-nowrap overflow-x-auto no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 sm:flex-wrap sm:overflow-visible gap-2">
           <button
             type="button"
             onClick={() => handleCategoryChange('all')}
-            className={`px-3.5 py-2 text-xs font-mono uppercase tracking-[0.12em] border transition-colors cursor-pointer ${
+            className={`px-3.5 py-2 text-xs font-mono uppercase tracking-[0.12em] border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               activeCategory === 'all'
                 ? 'bg-[#111111] text-white border-[#111111]'
                 : 'bg-white border-[#E5E5E0] text-[#6B6B6B] hover:border-[#111111]'
@@ -161,7 +161,7 @@ export function ShopPage() {
               key={cat.slug}
               type="button"
               onClick={() => handleCategoryChange(cat.slug)}
-              className={`px-3.5 py-2 text-xs font-mono uppercase tracking-[0.12em] border transition-colors cursor-pointer ${
+              className={`px-3.5 py-2 text-xs font-mono uppercase tracking-[0.12em] border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 activeCategory === cat.slug
                   ? 'bg-[#111111] text-white border-[#111111]'
                   : 'bg-white border-[#E5E5E0] text-[#6B6B6B] hover:border-[#111111]'
@@ -172,8 +172,8 @@ export function ShopPage() {
           ))}
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 self-start lg:self-auto">
-          <div className="relative">
+        <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 w-full lg:w-auto">
+          <div className="relative flex-1 min-w-[160px] sm:flex-none">
             <Search className="w-3.5 h-3.5 text-[#6B6B6B] absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
@@ -183,7 +183,7 @@ export function ShopPage() {
                 setPage(1);
               }}
               placeholder="Filter catalog..."
-              className="pl-8 pr-3 py-2 bg-white border border-[#E5E5E0] text-xs w-48 focus:outline-none focus:border-[#111111]"
+              className="pl-8 pr-3 py-2 bg-white border border-[#E5E5E0] text-xs w-full sm:w-48 focus:outline-none focus:border-[#111111]"
             />
           </div>
 
@@ -243,8 +243,8 @@ export function ShopPage() {
       </div>
 
       {/* Finish / Color Category Filter */}
-      <div className="flex flex-wrap items-center gap-2 mb-8 pb-5 border-b border-[#E5E5E0]">
-        <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#6B6B6B] mr-1">
+      <div className="flex flex-nowrap overflow-x-auto no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 sm:flex-wrap sm:overflow-visible items-center gap-2 mb-6 sm:mb-8 pb-4 sm:pb-5 border-b border-[#E5E5E0]">
+        <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#6B6B6B] mr-1 shrink-0">
           Finish:
         </span>
         {COLOR_CATEGORIES.map((colorCat) => {
@@ -255,7 +255,7 @@ export function ShopPage() {
               key={colorCat.id}
               type="button"
               onClick={() => handleColorChange(colorCat.id)}
-              className={`inline-flex items-center gap-2 px-3 py-1.5 text-[11px] font-mono uppercase tracking-[0.1em] border transition-colors cursor-pointer ${
+              className={`inline-flex items-center gap-2 px-3 py-1.5 text-[11px] font-mono uppercase tracking-[0.1em] border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 isActive
                   ? 'bg-[#111111] text-white border-[#111111]'
                   : 'bg-white border-[#E5E5E0] text-[#6B6B6B] hover:border-[#111111] hover:text-[#111111]'
@@ -323,7 +323,7 @@ export function ShopPage() {
                 {filteredProducts.length} objects
               </p>
 
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center justify-center gap-1.5">
                 <button
                   type="button"
                   disabled={safePage <= 1}
