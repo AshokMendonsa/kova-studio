@@ -57,8 +57,11 @@ export const useAuthStore = create(
             password,
           });
           if (error) {
-            set({ loading: false, authError: error.message });
-            return { ok: false, error: error.message };
+            const msg = /email not confirmed/i.test(error.message || '')
+              ? 'Email not confirmed yet. Check your inbox, disable "Confirm email" in Supabase Auth settings, or continue in Local Test Mode below.'
+              : error.message;
+            set({ loading: false, authError: msg });
+            return { ok: false, error: msg };
           }
           const { data: profile } = await supabase
             .from('profiles')
@@ -109,11 +112,13 @@ export const useAuthStore = create(
             options: { data: { full_name: cleanName } },
           });
           if (error) {
+            const rawMsg = error.message || '';
             const msg =
-              error.code === 'email_address_invalid' ||
-              /is invalid/i.test(error.message || '')
+              error.code === 'email_address_invalid' || /is invalid/i.test(rawMsg)
                 ? `Supabase blocked "${cleanEmail}" (test addresses like test1@gmail.com are rejected by Supabase's email filter). Use a real email address, or continue in Local Test Mode below.`
-                : error.message;
+                : error.code === 'over_email_send_rate_limit' || /rate limit/i.test(rawMsg)
+                ? 'Supabase email rate limit reached (2 confirmation emails/hr on default SMTP). Disable "Confirm email" in Supabase Auth settings, or continue in Local Test Mode below.'
+                : rawMsg;
             set({ loading: false, authError: msg });
             return { ok: false, error: msg };
           }

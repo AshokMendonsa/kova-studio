@@ -238,6 +238,22 @@ export function AccountPage() {
                 : 'Create Account'}
             </button>
           </form>
+
+          <div className="pt-3 border-t border-[#E5E5E0] flex items-center justify-between gap-2 text-[11px] font-mono text-[#6B6B6B]">
+            <span>Testing without email limits?</span>
+            <button
+              type="button"
+              onClick={() =>
+                signUpLocalDemo({
+                  email: form.email || 'guest@kova.studio',
+                  fullName: form.fullName || 'KOVA Test Member',
+                })
+              }
+              className="underline text-[#111111] hover:opacity-80 cursor-pointer"
+            >
+              Quick Local Sign-In
+            </button>
+          </div>
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
