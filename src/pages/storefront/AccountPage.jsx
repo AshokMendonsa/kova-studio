@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import {
   LogOut,
@@ -9,6 +9,8 @@ import {
   Info,
   MapPin,
   Package,
+  MailCheck,
+  RefreshCw,
 } from 'lucide-react';
 import { useAuthStore } from '../../stores/authStore';
 import { useStoreData } from '../../stores/storeData';
@@ -20,14 +22,32 @@ export function AccountPage() {
   const user = useAuthStore((s) => s.user);
   const loading = useAuthStore((s) => s.loading);
   const authError = useAuthStore((s) => s.authError);
+  const authMessage = useAuthStore((s) => s.authMessage);
+  const pendingConfirmationEmail = useAuthStore((s) => s.pendingConfirmationEmail);
+  const resendCooldownUntil = useAuthStore((s) => s.resendCooldownUntil);
   const signIn = useAuthStore((s) => s.signIn);
   const signUp = useAuthStore((s) => s.signUp);
+  const resendConfirmation = useAuthStore((s) => s.resendConfirmation);
+  const clearPendingConfirmation = useAuthStore((s) => s.clearPendingConfirmation);
   const signUpLocalDemo = useAuthStore((s) => s.signUpLocalDemo);
   const clearError = useAuthStore((s) => s.clearError);
   const signOut = useAuthStore((s) => s.signOut);
   const switchDemoAccount = useAuthStore((s) => s.switchDemoAccount);
   const addAddress = useAuthStore((s) => s.addAddress);
   const removeAddress = useAuthStore((s) => s.removeAddress);
+
+  const [cooldownLeft, setCooldownLeft] = useState(0);
+
+  useEffect(() => {
+    const update = () => {
+      const diff = Math.max(0, Math.ceil((resendCooldownUntil - Date.now()) / 1000));
+      setCooldownLeft(diff);
+    };
+    update();
+    if (resendCooldownUntil <= Date.now()) return;
+    const id = setInterval(update, 1000);
+    return () => clearInterval(id);
+  }, [resendCooldownUntil]);
 
   const orders = useStoreData((s) => s.orders);
   const usersDirectory = useStoreData((s) => s.users);
@@ -169,20 +189,79 @@ export function AccountPage() {
             </button>
           </div>
 
+          {authMessage && (
+            <div className="p-3 bg-[#2D4A3E]/8 border border-[#2D4A3E]/30 text-xs text-[#2D4A3E] flex items-start gap-2">
+              <MailCheck className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{authMessage}</span>
+            </div>
+          )}
+
           {authError && (
             <div className="p-3 bg-red-50 border border-red-200 text-xs text-red-700 space-y-2.5">
               <p>{authError}</p>
-              {form.email?.trim() && (
+              <div className="flex flex-wrap gap-2">
+                {pendingConfirmationEmail && (
+                  <button
+                    type="button"
+                    disabled={loading || cooldownLeft > 0}
+                    onClick={() => resendConfirmation(pendingConfirmationEmail)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#2D4A3E] text-white font-mono text-[10px] uppercase tracking-[0.12em] disabled:opacity-50 cursor-pointer"
+                  >
+                    <RefreshCw className="w-3 h-3" />
+                    {cooldownLeft > 0
+                      ? `Resend in ${cooldownLeft}s`
+                      : 'Resend Confirmation Email'}
+                  </button>
+                )}
+                {form.email?.trim() && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      signUpLocalDemo({ email: form.email, fullName: form.fullName })
+                    }
+                    className="px-3 py-1.5 bg-[#111111] text-white font-mono text-[10px] uppercase tracking-[0.12em] hover:bg-[#2A2A2A] cursor-pointer"
+                  >
+                    Continue in Local Test Mode ({form.email.trim()})
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {pendingConfirmationEmail && !authError && (
+            <div className="p-4 bg-[#F9F8F6] border border-[#E5E5E0] space-y-3 text-xs">
+              <div className="flex items-center gap-2 text-[#111111] font-medium">
+                <MailCheck className="w-4 h-4 text-[#2D4A3E]" />
+                <span>Verify your email to continue</span>
+              </div>
+              <p className="text-[#6B6B6B] leading-relaxed">
+                We sent a confirmation link to{' '}
+                <span className="font-mono text-[#111111] font-medium">
+                  {pendingConfirmationEmail}
+                </span>
+                . Once confirmed, you&apos;ll be signed in automatically.
+              </p>
+              <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
-                  onClick={() =>
-                    signUpLocalDemo({ email: form.email, fullName: form.fullName })
-                  }
-                  className="px-3 py-1.5 bg-[#111111] text-white font-mono text-[10px] uppercase tracking-[0.12em] hover:bg-[#2A2A2A] cursor-pointer"
+                  disabled={loading || cooldownLeft > 0}
+                  onClick={() => resendConfirmation(pendingConfirmationEmail)}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#111111] text-white font-mono text-[10px] uppercase tracking-[0.12em] disabled:opacity-50 cursor-pointer"
                 >
-                  Continue in Local Test Mode ({form.email.trim()})
+                  <RefreshCw className="w-3 h-3" />
+                  {cooldownLeft > 0 ? `Resend in ${cooldownLeft}s` : 'Resend Email'}
                 </button>
-              )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearPendingConfirmation();
+                    setMode('signin');
+                  }}
+                  className="px-3 py-2 border border-[#E5E5E0] bg-white font-mono text-[10px] uppercase tracking-[0.12em] hover:border-[#111111] cursor-pointer"
+                >
+                  Back to Sign In
+                </button>
+              </div>
             </div>
           )}
 
