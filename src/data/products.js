@@ -66,8 +66,8 @@ export const INITIAL_PRODUCTS = [
     is_featured: true,
     is_bestseller: true,
     images: [
+      'https://images.unsplash.com/photo-1709236709044-159f627b7971?auto=format&fit=crop&w=1000&q=80',
       'https://images.unsplash.com/photo-1583863788434-e58a36330cf0?auto=format&fit=crop&w=1000&q=80',
-      'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=1000&q=80',
     ],
     variants: [
       { name: 'Matte Obsidian', hex: '#111111', sku_suffix: 'OBS' },
@@ -160,8 +160,8 @@ export const INITIAL_PRODUCTS = [
     is_featured: true,
     is_bestseller: true,
     images: [
+      'https://images.unsplash.com/photo-1794843620165-04dd6c3be5bf?auto=format&fit=crop&w=1000&q=80',
       'https://images.unsplash.com/photo-1553062407-98eeb64c6a62?auto=format&fit=crop&w=1000&q=80',
-      'https://images.unsplash.com/photo-1547949003-9792a18a2601?auto=format&fit=crop&w=1000&q=80',
     ],
     variants: [
       { name: 'Obsidian Black', hex: '#111111', sku_suffix: 'BLK' },
@@ -191,8 +191,8 @@ export const INITIAL_PRODUCTS = [
     is_featured: true,
     is_bestseller: false,
     images: [
-      'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=1000&q=80',
-      'https://images.unsplash.com/photo-1546435770-a3e426bf472b?auto=format&fit=crop&w=1000&q=80',
+      'https://images.unsplash.com/photo-1618366712010-f4ae9c647dcb?auto=format&fit=crop&w=1000&q=80',
+      'https://images.unsplash.com/photo-1491927570842-0261e477d937?auto=format&fit=crop&w=1000&q=80',
     ],
     variants: [
       { name: 'Graphite', hex: '#2A2A2A', sku_suffix: 'GRP' },
@@ -222,8 +222,8 @@ export const INITIAL_PRODUCTS = [
     is_featured: true,
     is_bestseller: false,
     images: [
-      'https://images.unsplash.com/photo-1507473885765-e6ed057f782c?auto=format&fit=crop&w=1000&q=80',
-      'https://images.unsplash.com/photo-1513506003901-1e6a229e2d15?auto=format&fit=crop&w=1000&q=80',
+      'https://images.unsplash.com/photo-1774647002012-cecc8b78b2cc?auto=format&fit=crop&w=1000&q=80',
+      'https://images.unsplash.com/photo-1519219788971-8d9797e0928e?auto=format&fit=crop&w=1000&q=80',
     ],
     variants: [
       { name: 'Anodized Black', hex: '#141414', sku_suffix: 'BLK' },
@@ -284,8 +284,8 @@ export const INITIAL_PRODUCTS = [
     is_featured: false,
     is_bestseller: false,
     images: [
-      'https://images.unsplash.com/photo-1593640408182-31c70c8268f5?auto=format&fit=crop&w=1000&q=80',
-      'https://images.unsplash.com/photo-1587829741301-dc798b83add3?auto=format&fit=crop&w=1000&q=80',
+      'https://images.unsplash.com/photo-1616578273577-5d54546f4dec?auto=format&fit=crop&w=1000&q=80',
+      'https://images.unsplash.com/photo-1582993960106-20fb1755f556?auto=format&fit=crop&w=1000&q=80',
     ],
     variants: [{ name: 'Space Charcoal', hex: '#1F1F1F', sku_suffix: 'SPC' }],
     specs: [
@@ -313,7 +313,7 @@ export const INITIAL_PRODUCTS = [
     is_bestseller: false,
     images: [
       'https://images.unsplash.com/photo-1583485088034-697b5bc54ccd?auto=format&fit=crop&w=1000&q=80',
-      'https://images.unsplash.com/photo-1455390582262-044cdead277a?auto=format&fit=crop&w=1000&q=80',
+      'https://images.unsplash.com/photo-1764087957302-ef0756ed8e0a?auto=format&fit=crop&w=1000&q=80',
     ],
     variants: [
       { name: 'Stonewashed Ti', hex: '#8F8E89', sku_suffix: 'TIT' },
@@ -343,8 +343,9 @@ export const INITIAL_PRODUCTS = [
     is_featured: false,
     is_bestseller: false,
     images: [
+      'https://images.unsplash.com/photo-1586277419671-f34cf56500a0?auto=format&fit=crop&w=1000&q=80',
+      'https://images.unsplash.com/photo-1683383277379-644816d886e2?auto=format&fit=crop&w=1000&q=80',
       'https://images.unsplash.com/photo-1602143407151-7111542de6e8?auto=format&fit=crop&w=1000&q=80',
-      'https://images.unsplash.com/photo-1570831739435-6601aa3fa4fb?auto=format&fit=crop&w=1000&q=80',
     ],
     variants: [
       { name: 'Chalk Matte', hex: '#EDEAE4', sku_suffix: 'CHK' },

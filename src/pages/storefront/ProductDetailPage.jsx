@@ -8,7 +8,7 @@ import { useUserPrefsStore, formatConfiguredPrice } from '../../stores/userPrefs
 import { formatINR } from '../../utils/commerce';
 import { SafeImage } from '../../components/SafeImage';
 import { ProductCard } from '../../components/ProductCard';
-import { getVariantPreviewStyle } from '../../utils/colorPreview';
+import { getVariantPreviewStyle, resolveVariantImage } from '../../utils/colorPreview';
 
 export function ProductDetailPage() {
   const { slug } = useParams();
@@ -40,9 +40,8 @@ export function ProductDetailPage() {
     const variantCount = product?.variants?.length || 1;
     const safeVariantIdx =
       Number.isFinite(paramIdx) && paramIdx >= 0 && paramIdx < variantCount ? paramIdx : 0;
-    const imgCount = product?.images?.length || 1;
     setSelectedVariantIdx(safeVariantIdx);
-    setSelectedImage(imgCount > 1 ? safeVariantIdx % imgCount : 0);
+    setSelectedImage(0);
     if (product?.id) {
       recordRecentView(product.id);
     }
@@ -71,6 +70,9 @@ export function ProductDetailPage() {
     ? product.variants
     : [{ name: 'Standard', hex: '#111111', sku_suffix: 'STD' }];
   const activeVariant = variants[selectedVariantIdx] || variants[0];
+  const variantPrimaryImg = resolveVariantImage(product, selectedVariantIdx);
+  const galleryImages = Array.from(new Set([variantPrimaryImg, ...images].filter(Boolean)));
+  const activeMainImg = galleryImages[selectedImage] || variantPrimaryImg || images[0];
   const preview = getVariantPreviewStyle(activeVariant, selectedVariantIdx);
   const outOfStock = Number(product.stock) <= 0;
   const isSaved = savedIds.includes(product.id);
@@ -98,14 +100,12 @@ export function ProductDetailPage() {
 
   const handleSelectVariant = (idx) => {
     setSelectedVariantIdx(idx);
-    if (images.length > 1) {
-      setSelectedImage(idx % images.length);
-    }
+    setSelectedImage(0);
   };
 
   const handleAdd = () => {
     if (outOfStock) return;
-    addItem(product, activeVariant, 1, images[selectedImage] || images[0]);
+    addItem(product, activeVariant, 1, activeMainImg);
     setAdded(true);
     setTimeout(() => {
       setAdded(false);
@@ -177,11 +177,18 @@ export function ProductDetailPage() {
             style={{ backgroundColor: preview.backdropColor }}
           >
             <SafeImage
-              src={images[selectedImage]}
+              src={activeMainImg}
               alt={`${product.name} — ${activeVariant.name}`}
               style={preview.imageStyle}
               className="w-full h-full object-cover transition-all duration-300"
             />
+            {preview.tintStyle && (
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 pointer-events-none transition-colors duration-300"
+                style={preview.tintStyle}
+              />
+            )}
             <div className="absolute bottom-3 left-3 inline-flex items-center gap-2 px-2.5 py-1 bg-white/95 border border-[#E5E5E0] font-mono text-[10px] uppercase tracking-[0.12em] text-[#111111]">
               <span
                 className="w-2.5 h-2.5 rounded-full border border-[#111111]/20"
@@ -190,9 +197,9 @@ export function ProductDetailPage() {
               <span>{activeVariant.name}</span>
             </div>
           </div>
-          {images.length > 1 && (
+          {galleryImages.length > 1 && (
             <div className="grid grid-cols-4 gap-3">
-              {images.map((img, idx) => (
+              {galleryImages.map((img, idx) => (
                 <button
                   key={idx}
                   type="button"

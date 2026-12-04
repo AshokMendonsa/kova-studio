@@ -710,7 +710,7 @@ export const useStoreData = create(
     }),
     {
       name: 'kova-store-data',
-      version: 4,
+      version: 5,
       migrate: (persistedState) => {
         if (!persistedState) return persistedState;
         const existingIds = new Set((persistedState.products || []).map((p) => p.id));

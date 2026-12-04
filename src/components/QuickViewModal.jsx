@@ -5,7 +5,7 @@ import { SafeImage } from './SafeImage';
 import { useCartStore } from '../stores/cartStore';
 import { useUserPrefsStore, formatConfiguredPrice } from '../stores/userPrefsStore';
 import { formatINR } from '../utils/commerce';
-import { getVariantPreviewStyle } from '../utils/colorPreview';
+import { getVariantPreviewStyle, resolveVariantImage } from '../utils/colorPreview';
 
 export function QuickViewModal({ product, initialVariantIdx = 0, onClose }) {
   const addItem = useCartStore((s) => s.addItem);
@@ -39,7 +39,7 @@ export function QuickViewModal({ product, initialVariantIdx = 0, onClose }) {
     ? product.variants
     : [{ name: 'Standard', hex: '#111111', sku_suffix: 'STD' }];
   const activeVariant = variants[variantIdx] || variants[0];
-  const activeImg = images.length > 1 ? images[variantIdx % images.length] : images[0];
+  const activeImg = resolveVariantImage(product, variantIdx);
   const preview = getVariantPreviewStyle(activeVariant, variantIdx);
   const outOfStock = Number(product.stock) <= 0;
   const isSaved = savedIds.includes(product.id);
@@ -81,6 +81,13 @@ export function QuickViewModal({ product, initialVariantIdx = 0, onClose }) {
             style={preview.imageStyle}
             className="w-full h-full object-cover transition-all duration-300"
           />
+          {preview.tintStyle && (
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 pointer-events-none transition-colors duration-300"
+              style={preview.tintStyle}
+            />
+          )}
           <div className="absolute bottom-3 left-3 inline-flex items-center gap-1.5 px-2.5 py-1 bg-white/95 border border-[#E5E5E0] font-mono text-[10px] uppercase tracking-[0.12em]">
             <span
               className="w-2.5 h-2.5 rounded-full border border-[#111111]/25"

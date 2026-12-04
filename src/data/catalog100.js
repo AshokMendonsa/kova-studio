@@ -216,11 +216,11 @@ function buildExtra100Products() {
         .replace(/(^-|-$)/g, '');
       const id = `prod-${String(index).padStart(3, '0')}`;
       const sku = `KV-${cfg.prefix}-${String(600 + itemIdx + 1)}`;
+      const variants = VARIANT_SETS[(index + itemIdx) % VARIANT_SETS.length];
       const [imgA, imgB] = resolveMatchedProductImages(
-        { name, subtitle, category_slug: categorySlug },
+        { name, subtitle, category_slug: categorySlug, variants },
         itemIdx
       );
-      const variants = VARIANT_SETS[(index + itemIdx) % VARIANT_SETS.length];
       const hasCompare = itemIdx % 3 === 0;
       // Keep a balanced mix of stock levels including a few low-stock SKUs
       const stock = itemIdx % 9 === 0 ? 5 : 14 + ((index * 7 + itemIdx * 3) % 45);

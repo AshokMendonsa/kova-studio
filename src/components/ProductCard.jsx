@@ -6,7 +6,11 @@ import { SafeImage } from './SafeImage';
 import { useCartStore } from '../stores/cartStore';
 import { useUserPrefsStore, formatConfiguredPrice } from '../stores/userPrefsStore';
 import { formatINR } from '../utils/commerce';
-import { findMatchingVariantIndex, getVariantPreviewStyle } from '../utils/colorPreview';
+import {
+  findMatchingVariantIndex,
+  getVariantPreviewStyle,
+  resolveVariantImage,
+} from '../utils/colorPreview';
 
 export function ProductCard({ product, activeColorFilter = 'all', onQuickView }) {
   const addItem = useCartStore((s) => s.addItem);
@@ -40,9 +44,9 @@ export function ProductCard({ product, activeColorFilter = 'all', onQuickView })
     ? product.variants
     : [{ name: 'Standard', hex: '#111111', sku_suffix: 'STD' }];
   const activeVariant = variants[selectedVariantIdx] || variants[0];
-  const variantImg =
-    images.length > 1 ? images[selectedVariantIdx % images.length] : images[0];
-  const hoverImg = images.length > 1 ? images[(selectedVariantIdx + 1) % images.length] : images[0];
+  const variantImg = resolveVariantImage(product, selectedVariantIdx);
+  const altImg = images.find((img) => img && img !== variantImg) || variantImg;
+  const hoverImg = variants.length > 1 ? variantImg : altImg;
   const preview = getVariantPreviewStyle(activeVariant, selectedVariantIdx);
   const outOfStock = Number(product.stock) <= 0;
   const isSaved = savedIds.includes(product.id);
@@ -82,6 +86,13 @@ export function ProductCard({ product, activeColorFilter = 'all', onQuickView })
           style={preview.imageStyle}
           className="w-full h-full object-cover transition-all duration-500 ease-out group-hover:scale-[1.04]"
         />
+        {preview.tintStyle && (
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 pointer-events-none transition-colors duration-300"
+            style={preview.tintStyle}
+          />
+        )}
 
         {/* Status badge */}
         <div className="absolute top-3 left-3 flex items-center gap-1.5">
