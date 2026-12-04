@@ -6,6 +6,7 @@ import { useStoreData } from '../../stores/storeData';
 import { useCartStore } from '../../stores/cartStore';
 import { formatINR } from '../../utils/commerce';
 import { SafeImage } from '../../components/SafeImage';
+import { getVariantPreviewStyle } from '../../utils/colorPreview';
 
 export function ProductDetailPage() {
   const { slug } = useParams();
@@ -57,6 +58,7 @@ export function ProductDetailPage() {
     ? product.variants
     : [{ name: 'Standard', hex: '#111111', sku_suffix: 'STD' }];
   const activeVariant = variants[selectedVariantIdx] || variants[0];
+  const preview = getVariantPreviewStyle(activeVariant, selectedVariantIdx);
   const outOfStock = Number(product.stock) <= 0;
 
   const handleSelectVariant = (idx) => {
@@ -135,11 +137,15 @@ export function ProductDetailPage() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
         {/* Left: Image Gallery */}
         <div className="lg:col-span-7 space-y-4">
-          <div className="relative aspect-[4/5] bg-white border border-[#E5E5E0] overflow-hidden">
+          <div
+            className="relative aspect-[4/5] border border-[#E5E5E0] overflow-hidden transition-colors duration-300"
+            style={{ backgroundColor: preview.backdropColor }}
+          >
             <SafeImage
               src={images[selectedImage]}
               alt={`${product.name} — ${activeVariant.name}`}
-              className="w-full h-full object-cover transition-opacity duration-300"
+              style={preview.imageStyle}
+              className="w-full h-full object-cover transition-all duration-300"
             />
             <div className="absolute bottom-3 left-3 inline-flex items-center gap-2 px-2.5 py-1 bg-white/95 border border-[#E5E5E0] font-mono text-[10px] uppercase tracking-[0.12em] text-[#111111]">
               <span

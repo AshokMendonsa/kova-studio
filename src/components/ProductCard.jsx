@@ -1,17 +1,29 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Check, Plus } from 'lucide-react';
 import { SafeImage } from './SafeImage';
 import { useCartStore } from '../stores/cartStore';
 import { formatINR } from '../utils/commerce';
+import { findMatchingVariantIndex, getVariantPreviewStyle } from '../utils/colorPreview';
 
-export function ProductCard({ product }) {
+export function ProductCard({ product, activeColorFilter = 'all' }) {
   const addItem = useCartStore((s) => s.addItem);
   const openCart = useCartStore((s) => s.openCart);
   const [hovered, setHovered] = useState(false);
   const [added, setAdded] = useState(false);
-  const [selectedVariantIdx, setSelectedVariantIdx] = useState(0);
+  const [selectedVariantIdx, setSelectedVariantIdx] = useState(() => {
+    const matched = findMatchingVariantIndex(product, activeColorFilter);
+    return matched >= 0 ? matched : 0;
+  });
+
+  useEffect(() => {
+    if (activeColorFilter === 'all') return;
+    const matched = findMatchingVariantIndex(product, activeColorFilter);
+    if (matched >= 0) {
+      setSelectedVariantIdx(matched);
+    }
+  }, [activeColorFilter, product]);
 
   const images = product.images?.length ? product.images : [''];
   const variants = product.variants?.length
@@ -21,6 +33,7 @@ export function ProductCard({ product }) {
   const variantImg =
     images.length > 1 ? images[selectedVariantIdx % images.length] : images[0];
   const hoverImg = images.length > 1 ? images[(selectedVariantIdx + 1) % images.length] : images[0];
+  const preview = getVariantPreviewStyle(activeVariant, selectedVariantIdx);
   const outOfStock = Number(product.stock) <= 0;
 
   const handleQuickAdd = (e) => {
@@ -43,12 +56,14 @@ export function ProductCard({ product }) {
     >
       <Link
         to={`/product/${product.slug}?variant=${selectedVariantIdx}`}
-        className="relative aspect-[4/5] overflow-hidden bg-[#EFECE6] block border-b border-[#E5E5E0]"
+        className="relative aspect-[4/5] overflow-hidden block border-b border-[#E5E5E0] transition-colors duration-300"
+        style={{ backgroundColor: preview.backdropColor }}
       >
         <SafeImage
           src={hovered ? hoverImg : variantImg}
           alt={`${product.name} — ${activeVariant.name}`}
-          className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04]"
+          style={preview.imageStyle}
+          className="w-full h-full object-cover transition-all duration-500 ease-out group-hover:scale-[1.04]"
         />
 
         {/* Status badge */}
@@ -62,6 +77,15 @@ export function ProductCard({ product }) {
               In Stock
             </span>
           ) : null}
+        </div>
+
+        {/* Finish indicator pill */}
+        <div className="absolute bottom-2.5 left-2.5 inline-flex items-center gap-1.5 px-2 py-0.5 bg-white/92 backdrop-blur-sm border border-[#E5E5E0] font-mono text-[9px] uppercase tracking-[0.1em] text-[#111111]">
+          <span
+            className="w-2 h-2 rounded-full border border-[#111111]/25 shrink-0"
+            style={{ backgroundColor: activeVariant.hex || '#111111' }}
+          />
+          <span className="truncate max-w-[96px]">{activeVariant.name}</span>
         </div>
       </Link>
 

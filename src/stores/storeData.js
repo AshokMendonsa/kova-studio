@@ -8,6 +8,30 @@ import {
   INITIAL_USERS,
   DEFAULT_STORE_SETTINGS,
 } from '../data/products';
+import { resolveMatchedProductImages } from '../utils/colorPreview';
+
+const INITIAL_PRODUCT_IMAGES = new Map(
+  INITIAL_PRODUCTS.map((p) => [p.id, p.images])
+);
+
+function withCuratedProductImages(products = []) {
+  return products.map((p, idx) => {
+    const firstImg = Array.isArray(p.images) ? p.images[0] : '';
+    const isCustomUpload =
+      typeof firstImg === 'string' &&
+      (firstImg.startsWith('data:') || firstImg.includes('supabase.co/storage'));
+    if (isCustomUpload) return p;
+
+    const curated = INITIAL_PRODUCT_IMAGES.get(p.id);
+    if (curated?.length) {
+      return { ...p, images: curated };
+    }
+    if (!firstImg) {
+      return { ...p, images: resolveMatchedProductImages(p, idx) };
+    }
+    return p;
+  });
+}
 import {
   fetchAllFromSupabase,
   fetchProfilesFromSupabase,
@@ -185,7 +209,7 @@ export const useStoreData = create(
           categories: remote.categories || state.categories,
           brands: remote.brands || state.brands,
           dealers: remote.dealers || state.dealers,
-          products: remote.products || state.products,
+          products: withCuratedProductImages(remote.products || state.products),
           coupons: remote.coupons || state.coupons,
           banners: remote.banners || state.banners,
           storeSettings: remote.storeSettings || state.storeSettings,
@@ -686,14 +710,18 @@ export const useStoreData = create(
     }),
     {
       name: 'kova-store-data',
-      version: 3,
+      version: 4,
       migrate: (persistedState) => {
         if (!persistedState) return persistedState;
         const existingIds = new Set((persistedState.products || []).map((p) => p.id));
         const missingProducts = INITIAL_PRODUCTS.filter((p) => !existingIds.has(p.id));
+        const refreshedProducts = withCuratedProductImages([
+          ...(persistedState.products || []),
+          ...missingProducts,
+        ]);
         return {
           ...persistedState,
-          products: [...(persistedState.products || []), ...missingProducts],
+          products: refreshedProducts,
           brands: persistedState.brands || INITIAL_BRANDS,
           dealers: persistedState.dealers || INITIAL_DEALERS,
           banners: persistedState.banners || INITIAL_BANNERS,

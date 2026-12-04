@@ -1,4 +1,5 @@
 // 100 curated KOVA minimalist products (20 per category: workspace, tech, carry, audio, lighting)
+import { resolveMatchedProductImages } from '../utils/colorPreview.js';
 
 const CATEGORY_CONFIG = {
   workspace: {
@@ -215,8 +216,10 @@ function buildExtra100Products() {
         .replace(/(^-|-$)/g, '');
       const id = `prod-${String(index).padStart(3, '0')}`;
       const sku = `KV-${cfg.prefix}-${String(600 + itemIdx + 1)}`;
-      const imgA = cfg.images[itemIdx % cfg.images.length];
-      const imgB = cfg.images[(itemIdx + 2) % cfg.images.length];
+      const [imgA, imgB] = resolveMatchedProductImages(
+        { name, subtitle, category_slug: categorySlug },
+        itemIdx
+      );
       const variants = VARIANT_SETS[(index + itemIdx) % VARIANT_SETS.length];
       const hasCompare = itemIdx % 3 === 0;
       // Keep a balanced mix of stock levels including a few low-stock SKUs

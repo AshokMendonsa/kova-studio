@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { SlidersHorizontal, Search, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useStoreData } from '../../stores/storeData';
 import { ProductCard } from '../../components/ProductCard';
+import { COLOR_CATEGORIES, matchesColorCategory } from '../../utils/colorPreview';
 
 const PAGE_SIZE = 16;
 
@@ -12,6 +13,7 @@ export function ShopPage() {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const activeCategory = searchParams.get('category') || 'all';
+  const activeColor = searchParams.get('color') || 'all';
   const initialQuery = searchParams.get('q') || '';
   const [searchQuery, setSearchQuery] = useState(initialQuery);
   const [sortBy, setSortBy] = useState('featured');
@@ -20,7 +22,7 @@ export function ShopPage() {
   useEffect(() => {
     setSearchQuery(searchParams.get('q') || '');
     setPage(1);
-  }, [activeCategory, searchParams]);
+  }, [activeCategory, activeColor, searchParams]);
 
   const handleCategoryChange = (slug) => {
     const next = new URLSearchParams(searchParams);
@@ -28,6 +30,17 @@ export function ShopPage() {
       next.delete('category');
     } else {
       next.set('category', slug);
+    }
+    setSearchParams(next);
+    setPage(1);
+  };
+
+  const handleColorChange = (colorId) => {
+    const next = new URLSearchParams(searchParams);
+    if (colorId === 'all') {
+      next.delete('color');
+    } else {
+      next.set('color', colorId);
     }
     setSearchParams(next);
     setPage(1);
@@ -41,11 +54,33 @@ export function ShopPage() {
     return counts;
   }, [products]);
 
+  const colorCounts = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const scoped = products.filter((p) => {
+      const catMatch = activeCategory === 'all' || p.category_slug === activeCategory;
+      if (!catMatch) return false;
+      if (!q) return true;
+      return (
+        p.name.toLowerCase().includes(q) ||
+        p.subtitle?.toLowerCase().includes(q) ||
+        p.sku.toLowerCase().includes(q) ||
+        p.category_slug.toLowerCase().includes(q)
+      );
+    });
+    const counts = { all: scoped.length };
+    COLOR_CATEGORIES.forEach((c) => {
+      if (c.id === 'all') return;
+      counts[c.id] = scoped.filter((p) => matchesColorCategory(p, c.id)).length;
+    });
+    return counts;
+  }, [products, activeCategory, searchQuery]);
+
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const base = products.filter((p) => {
       const catMatch = activeCategory === 'all' || p.category_slug === activeCategory;
       if (!catMatch) return false;
+      if (!matchesColorCategory(p, activeColor)) return false;
       if (!q) return true;
       return (
         p.name.toLowerCase().includes(q) ||
@@ -63,7 +98,7 @@ export function ShopPage() {
       base.sort((a, b) => Number(b.is_featured) - Number(a.is_featured));
     }
     return base;
-  }, [products, activeCategory, searchQuery, sortBy]);
+  }, [products, activeCategory, activeColor, searchQuery, sortBy]);
 
   const totalPages = Math.max(1, Math.ceil(filteredProducts.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
@@ -155,16 +190,68 @@ export function ShopPage() {
         </div>
       </div>
 
+      {/* Finish / Color Category Filter */}
+      <div className="flex flex-wrap items-center gap-2 mb-8 pb-5 border-b border-[#E5E5E0]">
+        <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#6B6B6B] mr-1">
+          Finish:
+        </span>
+        {COLOR_CATEGORIES.map((colorCat) => {
+          const isActive = activeColor === colorCat.id;
+          const count = colorCounts[colorCat.id] ?? 0;
+          return (
+            <button
+              key={colorCat.id}
+              type="button"
+              onClick={() => handleColorChange(colorCat.id)}
+              className={`inline-flex items-center gap-2 px-3 py-1.5 text-[11px] font-mono uppercase tracking-[0.1em] border transition-colors cursor-pointer ${
+                isActive
+                  ? 'bg-[#111111] text-white border-[#111111]'
+                  : 'bg-white border-[#E5E5E0] text-[#6B6B6B] hover:border-[#111111] hover:text-[#111111]'
+              }`}
+            >
+              {colorCat.swatch && (
+                <span
+                  className={`w-2.5 h-2.5 rounded-full border shrink-0 ${
+                    isActive ? 'border-white/70' : 'border-[#111111]/25'
+                  }`}
+                  style={{ backgroundColor: colorCat.swatch }}
+                />
+              )}
+              <span>
+                {colorCat.label} ({count})
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
       {/* 4-Column Grid */}
       {paginatedProducts.length === 0 ? (
-        <div className="bg-white border border-[#E5E5E0] p-12 text-center text-sm text-[#6B6B6B]">
-          No products match your filter criteria.
+        <div className="bg-white border border-[#E5E5E0] p-12 text-center text-sm text-[#6B6B6B] space-y-3">
+          <p>No products match your filter criteria.</p>
+          {(activeCategory !== 'all' || activeColor !== 'all' || searchQuery) && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchQuery('');
+                setSearchParams({});
+                setPage(1);
+              }}
+              className="inline-flex items-center px-4 py-2 bg-[#111111] text-white font-mono text-[11px] uppercase tracking-[0.12em] cursor-pointer"
+            >
+              Reset All Filters
+            </button>
+          )}
         </div>
       ) : (
         <>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
             {paginatedProducts.map((product) => (
-              <ProductCard key={product.id} product={product} />
+              <ProductCard
+                key={product.id}
+                product={product}
+                activeColorFilter={activeColor}
+              />
             ))}
           </div>
 
