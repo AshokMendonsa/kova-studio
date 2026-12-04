@@ -1,29 +1,39 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Check, Plus } from 'lucide-react';
+import { Check, Plus, Heart, Scale, Eye } from 'lucide-react';
 import { SafeImage } from './SafeImage';
 import { useCartStore } from '../stores/cartStore';
+import { useUserPrefsStore, formatConfiguredPrice } from '../stores/userPrefsStore';
 import { formatINR } from '../utils/commerce';
 import { findMatchingVariantIndex, getVariantPreviewStyle } from '../utils/colorPreview';
 
-export function ProductCard({ product, activeColorFilter = 'all' }) {
+export function ProductCard({ product, activeColorFilter = 'all', onQuickView }) {
   const addItem = useCartStore((s) => s.addItem);
   const openCart = useCartStore((s) => s.openCart);
+  const prefs = useUserPrefsStore((s) => s.prefs);
+  const savedIds = useUserPrefsStore((s) => s.savedIds);
+  const compareIds = useUserPrefsStore((s) => s.compareIds);
+  const toggleSaved = useUserPrefsStore((s) => s.toggleSaved);
+  const toggleCompare = useUserPrefsStore((s) => s.toggleCompare);
+
+  const effectiveColor =
+    activeColorFilter !== 'all' ? activeColorFilter : prefs.preferredFinish || 'all';
+
   const [hovered, setHovered] = useState(false);
   const [added, setAdded] = useState(false);
   const [selectedVariantIdx, setSelectedVariantIdx] = useState(() => {
-    const matched = findMatchingVariantIndex(product, activeColorFilter);
+    const matched = findMatchingVariantIndex(product, effectiveColor);
     return matched >= 0 ? matched : 0;
   });
 
   useEffect(() => {
-    if (activeColorFilter === 'all') return;
-    const matched = findMatchingVariantIndex(product, activeColorFilter);
+    if (effectiveColor === 'all') return;
+    const matched = findMatchingVariantIndex(product, effectiveColor);
     if (matched >= 0) {
       setSelectedVariantIdx(matched);
     }
-  }, [activeColorFilter, product]);
+  }, [effectiveColor, product]);
 
   const images = product.images?.length ? product.images : [''];
   const variants = product.variants?.length
@@ -35,6 +45,13 @@ export function ProductCard({ product, activeColorFilter = 'all' }) {
   const hoverImg = images.length > 1 ? images[(selectedVariantIdx + 1) % images.length] : images[0];
   const preview = getVariantPreviewStyle(activeVariant, selectedVariantIdx);
   const outOfStock = Number(product.stock) <= 0;
+  const isSaved = savedIds.includes(product.id);
+  const isCompared = compareIds.includes(product.id);
+  const displayPrice = formatConfiguredPrice(
+    product.price_inr,
+    product.gst_rate,
+    prefs.taxDisplay
+  );
 
   const handleQuickAdd = (e) => {
     e.preventDefault();
@@ -79,6 +96,61 @@ export function ProductCard({ product, activeColorFilter = 'all' }) {
           ) : null}
         </div>
 
+        {/* Top-right compact utility actions */}
+        <div className="absolute top-3 right-3 flex flex-col gap-1.5 z-10">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              toggleSaved(product.id);
+            }}
+            aria-label={isSaved ? 'Remove from saved' : 'Save object'}
+            title={isSaved ? 'Saved' : 'Save to Wishlist'}
+            className={`p-1.5 border backdrop-blur-sm transition-all cursor-pointer ${
+              isSaved
+                ? 'bg-[#111111] border-[#111111] text-white'
+                : 'bg-white/90 border-[#E5E5E0] text-[#111111] opacity-85 sm:opacity-0 sm:group-hover:opacity-100 hover:border-[#111111]'
+            }`}
+          >
+            <Heart className={`w-3.5 h-3.5 ${isSaved ? 'fill-current' : ''}`} />
+          </button>
+
+          <button
+            type="button"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              toggleCompare(product.id);
+            }}
+            aria-label={isCompared ? 'Remove from comparison' : 'Add to comparison'}
+            title={isCompared ? 'In Compare Tray' : 'Compare Specs'}
+            className={`p-1.5 border backdrop-blur-sm transition-all cursor-pointer ${
+              isCompared
+                ? 'bg-[#2D4A3E] border-[#2D4A3E] text-white'
+                : 'bg-white/90 border-[#E5E5E0] text-[#111111] opacity-85 sm:opacity-0 sm:group-hover:opacity-100 hover:border-[#111111]'
+            }`}
+          >
+            <Scale className="w-3.5 h-3.5" />
+          </button>
+
+          {onQuickView && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                onQuickView(product, selectedVariantIdx);
+              }}
+              aria-label={`Quick view ${product.name}`}
+              title="Quick View"
+              className="p-1.5 bg-white/90 border border-[#E5E5E0] text-[#111111] backdrop-blur-sm opacity-85 sm:opacity-0 sm:group-hover:opacity-100 hover:border-[#111111] transition-all cursor-pointer"
+            >
+              <Eye className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+
         {/* Finish indicator pill */}
         <div className="absolute bottom-2.5 left-2.5 inline-flex items-center gap-1.5 px-2 py-0.5 bg-white/92 backdrop-blur-sm border border-[#E5E5E0] font-mono text-[9px] uppercase tracking-[0.1em] text-[#111111]">
           <span
@@ -97,9 +169,16 @@ export function ProductCard({ product, activeColorFilter = 'all' }) {
                 {product.name}
               </h3>
             </Link>
-            <span className="font-mono text-xs font-medium shrink-0">
-              {formatINR(product.price_inr)}
-            </span>
+            <div className="text-right shrink-0">
+              <span className="font-mono text-xs font-medium block">
+                {formatINR(displayPrice)}
+              </span>
+              {prefs.taxDisplay === 'excl' && (
+                <span className="font-mono text-[9px] uppercase text-[#6B6B6B] block">
+                  +{product.gst_rate}% GST
+                </span>
+              )}
+            </div>
           </div>
           <p className="text-xs text-[#6B6B6B] mt-1 line-clamp-1">{product.subtitle}</p>
         </div>

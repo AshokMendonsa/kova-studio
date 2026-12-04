@@ -3,6 +3,7 @@ import { X, Printer, Download } from 'lucide-react';
 import { KovaLogo } from './KovaLogo';
 import { formatINR } from '../utils/commerce';
 import { useStoreData } from '../stores/storeData';
+import { useUserPrefsStore } from '../stores/userPrefsStore';
 
 /**
  * GstInvoiceModal - Tax invoice view with CGST/SGST or IGST breakdown, HSN codes,
@@ -10,8 +11,12 @@ import { useStoreData } from '../stores/storeData';
  */
 export function GstInvoiceModal({ order, onClose }) {
   const storeSettings = useStoreData((s) => s.storeSettings);
+  const prefs = useUserPrefsStore((s) => s.prefs);
 
   if (!order) return null;
+
+  const buyerCompany = order.shipping_address?.company_name || prefs.companyName || '';
+  const buyerGstin = order.shipping_address?.gstin || prefs.gstin || '';
 
   const handlePrint = () => {
     window.print();
@@ -27,7 +32,8 @@ export function GstInvoiceModal({ order, onClose }) {
       `Date:       ${new Date(order.created_at).toLocaleString('en-IN')}`,
       `Payment:    ${order.payment_method.toUpperCase()} (${order.payment_status})`,
       `------------------------------------------------------------`,
-      `Billed To:  ${order.customer_name}`,
+      `Billed To:  ${buyerCompany ? `${buyerCompany} (${order.customer_name})` : order.customer_name}`,
+      ...(buyerGstin ? [`Buyer GSTIN:${buyerGstin}`] : []),
       `Email:      ${order.customer_email}`,
       `Address:    ${order.shipping_address?.line1}, ${order.shipping_address?.city}, ${order.shipping_address?.state} - ${order.shipping_address?.pincode}`,
       `------------------------------------------------------------`,
@@ -137,6 +143,10 @@ export function GstInvoiceModal({ order, onClose }) {
               Billed &amp; Shipped To
             </p>
             <p className="font-medium text-sm">{order.customer_name}</p>
+            {buyerCompany && <p className="font-medium text-xs text-[#111111]">{buyerCompany}</p>}
+            {buyerGstin && (
+              <p className="font-mono text-[11px] text-[#2D4A3E]">GSTIN: {buyerGstin}</p>
+            )}
             <p className="text-[#6B6B6B] mt-0.5">{order.customer_email}</p>
             {order.customer_phone && (
               <p className="font-mono text-[#6B6B6B]">{order.customer_phone}</p>

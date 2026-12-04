@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   LogOut,
   Plus,
@@ -14,12 +14,22 @@ import {
   Pencil,
   Check,
   KeyRound,
+  Heart,
+  Sliders,
+  RotateCcw,
+  Star,
+  Building2,
+  Clock,
 } from 'lucide-react';
 import { useAuthStore } from '../../stores/authStore';
 import { useStoreData } from '../../stores/storeData';
+import { useCartStore } from '../../stores/cartStore';
+import { useUserPrefsStore } from '../../stores/userPrefsStore';
 import { isSupabaseConfigured } from '../../lib/supabase';
 import { formatINR, INDIAN_STATES } from '../../utils/commerce';
 import { GstInvoiceModal } from '../../components/GstInvoiceModal';
+import { ProductCard } from '../../components/ProductCard';
+import { AccountSettingsTab } from '../../components/AccountSettingsTab';
 
 export function AccountPage() {
   const user = useAuthStore((s) => s.user);
@@ -42,9 +52,32 @@ export function AccountPage() {
   const updateProfile = useAuthStore((s) => s.updateProfile);
   const addAddress = useAuthStore((s) => s.addAddress);
   const removeAddress = useAuthStore((s) => s.removeAddress);
+  const setDefaultAddress = useAuthStore((s) => s.setDefaultAddress);
 
   const orders = useStoreData((s) => s.orders);
+  const products = useStoreData((s) => s.products);
   const usersDirectory = useStoreData((s) => s.users);
+  const addItem = useCartStore((s) => s.addItem);
+  const openCart = useCartStore((s) => s.openCart);
+
+  const prefs = useUserPrefsStore((s) => s.prefs);
+  const savedIds = useUserPrefsStore((s) => s.savedIds);
+  const recentIds = useUserPrefsStore((s) => s.recentIds);
+  const clearSaved = useUserPrefsStore((s) => s.clearSaved);
+  const updatePrefs = useUserPrefsStore((s) => s.updatePrefs);
+
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeTab = searchParams.get('tab') || 'orders';
+
+  const setActiveTab = (tabId) => {
+    const next = new URLSearchParams(searchParams);
+    if (tabId === 'orders') {
+      next.delete('tab');
+    } else {
+      next.set('tab', tabId);
+    }
+    setSearchParams(next);
+  };
 
   const [mode, setMode] = useState('signin'); // 'signin' | 'signup' | 'forgot'
   const [form, setForm] = useState({ fullName: '', email: '', password: '' });
@@ -58,6 +91,12 @@ export function AccountPage() {
     phone: user?.phone || '',
   });
   const [profileNotice, setProfileNotice] = useState('');
+
+  const [gstForm, setGstForm] = useState({
+    companyName: prefs.companyName || '',
+    gstin: prefs.gstin || '',
+  });
+  const [gstNotice, setGstNotice] = useState('');
 
   const [showAddrForm, setShowAddrForm] = useState(false);
   const [addrForm, setAddrForm] = useState({
@@ -75,6 +114,13 @@ export function AccountPage() {
       phone: user?.phone || '',
     });
   }, [user]);
+
+  useEffect(() => {
+    setGstForm({
+      companyName: prefs.companyName || '',
+      gstin: prefs.gstin || '',
+    });
+  }, [prefs.companyName, prefs.gstin]);
 
   useEffect(() => {
     const update = () => {
@@ -136,6 +182,38 @@ export function AccountPage() {
     });
   };
 
+  const handleSaveGstProfile = (e) => {
+    e.preventDefault();
+    updatePrefs({
+      companyName: gstForm.companyName.trim(),
+      gstin: gstForm.gstin.trim().toUpperCase(),
+    });
+    setGstNotice('B2B billing info saved.');
+    setTimeout(() => setGstNotice(''), 2500);
+  };
+
+  const handleReorder = (order) => {
+    let addedCount = 0;
+    (order.items || []).forEach((item) => {
+      const prod =
+        products.find((p) => p.id === item.product_id) ||
+        products.find((p) => p.name === item.product_name);
+      if (!prod || Number(prod.stock) <= 0) return;
+      const variant =
+        (prod.variants || []).find((v) => v.name === item.variant_name) ||
+        prod.variants?.[0] || {
+          name: item.variant_name || 'Standard',
+          hex: '#111111',
+          sku_suffix: 'STD',
+        };
+      addItem(prod, variant, Number(item.quantity) || 1, prod.images?.[0]);
+      addedCount += 1;
+    });
+    if (addedCount > 0) {
+      openCart();
+    }
+  };
+
   const myOrders = user
     ? orders.filter(
         (o) =>
@@ -144,6 +222,16 @@ export function AccountPage() {
       )
     : [];
 
+  const savedProducts = savedIds
+    .map((id) => products.find((p) => p.id === id))
+    .filter(Boolean);
+
+  const recentProducts = recentIds
+    .map((id) => products.find((p) => p.id === id))
+    .filter(Boolean);
+
+  const totalSpent = myOrders.reduce((sum, o) => sum + Number(o.total_amount || 0), 0);
+
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 space-y-10">
       <div className="border-b border-[#E5E5E0] pb-6 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
@@ -151,7 +239,7 @@ export function AccountPage() {
           <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#6B6B6B] mb-1">
             Client Portal
           </p>
-          <h1 className="text-3xl font-semibold">Account &amp; Orders</h1>
+          <h1 className="text-3xl font-semibold">Account, Orders &amp; Settings</h1>
         </div>
         {user && (
           <button
@@ -375,6 +463,20 @@ export function AccountPage() {
               </button>
             )}
           </form>
+
+          {savedProducts.length > 0 && (
+            <div className="pt-4 border-t border-[#E5E5E0] flex items-center justify-between text-xs">
+              <span className="text-[#6B6B6B]">
+                {savedProducts.length} saved item(s) waiting in your browser.
+              </span>
+              <Link
+                to="/shop"
+                className="font-mono text-[10px] uppercase tracking-[0.12em] underline text-[#111111]"
+              >
+                View in Catalog →
+              </Link>
+            </div>
+          )}
         </div>
       ) : (
         <div className="space-y-6">
@@ -415,15 +517,239 @@ export function AccountPage() {
             </div>
           )}
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-            {/* Profile & Addresses */}
-            <div className="space-y-6">
-              <div className="bg-white border border-[#E5E5E0] p-6 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-[10px] uppercase tracking-[0.14em] px-2 py-0.5 border border-[#E5E5E0] bg-[#F9F8F6]">
-                    Role: {user.role}
-                  </span>
+          {/* Account Tab Switcher */}
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E5E5E0] pb-4">
+            <div className="flex flex-wrap gap-2">
+              {[
+                { id: 'orders', label: `Orders (${myOrders.length})`, icon: Package },
+                { id: 'saved', label: `Saved & Recent (${savedProducts.length})`, icon: Heart },
+                { id: 'addresses', label: 'Profile, Addresses & GST', icon: MapPin },
+                { id: 'settings', label: 'Settings & Security', icon: Sliders },
+              ].map((t) => {
+                const Icon = t.icon;
+                const active = activeTab === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setActiveTab(t.id)}
+                    className={`inline-flex items-center gap-2 px-3.5 py-2 font-mono text-[11px] uppercase tracking-[0.12em] border cursor-pointer transition-colors ${
+                      active
+                        ? 'bg-[#111111] text-white border-[#111111]'
+                        : 'bg-white border-[#E5E5E0] text-[#6B6B6B] hover:border-[#111111] hover:text-[#111111]'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5" />
+                    <span>{t.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {myOrders.length > 0 && (
+              <p className="font-mono text-[11px] text-[#6B6B6B]">
+                Lifetime Spend:{' '}
+                <span className="text-[#111111] font-semibold">{formatINR(totalSpent)}</span>
+              </p>
+            )}
+          </div>
+
+          {activeTab === 'orders' && (
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+              {/* Compact Profile Summary */}
+              <div className="space-y-6">
+                <div className="bg-white border border-[#E5E5E0] p-6 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono text-[10px] uppercase tracking-[0.14em] px-2 py-0.5 border border-[#E5E5E0] bg-[#F9F8F6]">
+                      Role: {user.role}
+                    </span>
+                    <Shield className="w-4 h-4 text-[#2D4A3E]" />
+                  </div>
+                  <h2 className="text-lg font-semibold">{user.full_name}</h2>
+                  <p className="text-xs text-[#6B6B6B]">{user.email}</p>
+                  {user.phone && (
+                    <p className="font-mono text-[11px] text-[#6B6B6B]">{user.phone}</p>
+                  )}
+                  <div className="pt-2 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('addresses')}
+                      className="px-3 py-1.5 border border-[#E5E5E0] hover:border-[#111111] font-mono text-[10px] uppercase tracking-[0.1em] cursor-pointer"
+                    >
+                      Edit Profile &amp; Addresses
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('settings')}
+                      className="px-3 py-1.5 border border-[#E5E5E0] hover:border-[#111111] font-mono text-[10px] uppercase tracking-[0.1em] cursor-pointer"
+                    >
+                      Preferences
+                    </button>
+                  </div>
+
+                  {(user.role === 'admin' || user.role === 'staff') && (
+                    <div className="pt-3 border-t border-[#E5E5E0] flex flex-wrap gap-2">
+                      {user.role === 'admin' && (
+                        <Link
+                          to="/admin"
+                          className="px-3 py-1.5 bg-[#111111] text-white font-mono text-[11px] uppercase tracking-[0.1em]"
+                        >
+                          Open Admin Panel
+                        </Link>
+                      )}
+                      <Link
+                        to="/staff"
+                        className="px-3 py-1.5 border border-[#111111] font-mono text-[11px] uppercase tracking-[0.1em]"
+                      >
+                        Open Staff Panel
+                      </Link>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Order History + Quick Reorder */}
+              <div className="lg:col-span-2 bg-white border border-[#E5E5E0]">
+                <div className="px-6 py-4 border-b border-[#E5E5E0] flex items-center justify-between">
                   <div className="flex items-center gap-2">
+                    <Package className="w-4 h-4" />
+                    <h2 className="text-base font-semibold">Order History</h2>
+                  </div>
+                  <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#6B6B6B]">
+                    {myOrders.length} {myOrders.length === 1 ? 'Order' : 'Orders'}
+                  </span>
+                </div>
+
+                {myOrders.length === 0 ? (
+                  <div className="p-10 text-center space-y-3">
+                    <p className="text-sm text-[#6B6B6B]">You have not placed any orders yet.</p>
+                    <Link
+                      to="/shop"
+                      className="inline-block px-5 py-2.5 bg-[#111111] text-white text-xs font-mono uppercase tracking-[0.14em]"
+                    >
+                      Browse Catalog
+                    </Link>
+                  </div>
+                ) : (
+                  <div className="divide-y divide-[#E5E5E0]">
+                    {myOrders.map((order) => (
+                      <div key={order.id} className="p-6 space-y-4">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <div>
+                            <p className="font-mono text-sm font-semibold">{order.order_number}</p>
+                            <p className="font-mono text-[11px] text-[#6B6B6B]">
+                              {new Date(order.created_at).toLocaleDateString('en-IN')} ·{' '}
+                              {order.payment_method.toUpperCase()}
+                            </p>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2.5">
+                            <span className="font-mono text-[11px] uppercase px-2.5 py-1 border border-[#E5E5E0] bg-[#F9F8F6]">
+                              {order.status}
+                            </span>
+                            <span className="font-mono text-sm font-semibold">
+                              {formatINR(order.total_amount)}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleReorder(order)}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[#E5E5E0] hover:border-[#111111] font-mono text-[11px] cursor-pointer"
+                            >
+                              <RotateCcw className="w-3.5 h-3.5" /> Reorder
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setInvoiceOrder(order)}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[#E5E5E0] hover:border-[#111111] font-mono text-[11px] cursor-pointer"
+                            >
+                              <FileText className="w-3.5 h-3.5" /> Invoice
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="space-y-1.5 text-xs text-[#6B6B6B]">
+                          {(order.items || []).map((item, idx) => (
+                            <div key={idx} className="flex justify-between">
+                              <span>
+                                {item.quantity}× {item.product_name} ({item.variant_name})
+                              </span>
+                              <span className="font-mono text-[#111111]">
+                                {formatINR(item.line_total)}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'saved' && (
+            <div className="space-y-8">
+              <div className="bg-white border border-[#E5E5E0] p-6 space-y-5">
+                <div className="flex items-center justify-between border-b border-[#E5E5E0] pb-4">
+                  <div className="flex items-center gap-2">
+                    <Heart className="w-4 h-4" />
+                    <h2 className="text-base font-semibold">Saved Objects ({savedProducts.length})</h2>
+                  </div>
+                  {savedProducts.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={clearSaved}
+                      className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#6B6B6B] hover:text-red-600 cursor-pointer"
+                    >
+                      Clear Wishlist
+                    </button>
+                  )}
+                </div>
+
+                {savedProducts.length === 0 ? (
+                  <div className="py-10 text-center space-y-3">
+                    <p className="text-sm text-[#6B6B6B]">
+                      Bookmark objects across the catalog to build your shortlist.
+                    </p>
+                    <Link
+                      to="/shop"
+                      className="inline-block px-5 py-2.5 bg-[#111111] text-white text-xs font-mono uppercase tracking-[0.14em]"
+                    >
+                      Explore Catalog
+                    </Link>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+                    {savedProducts.map((p) => (
+                      <ProductCard key={p.id} product={p} />
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {recentProducts.length > 0 && (
+                <div className="bg-white border border-[#E5E5E0] p-6 space-y-5">
+                  <div className="flex items-center gap-2 border-b border-[#E5E5E0] pb-4">
+                    <Clock className="w-4 h-4" />
+                    <h2 className="text-base font-semibold">Recently Viewed</h2>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+                    {recentProducts.slice(0, 4).map((p) => (
+                      <ProductCard key={p.id} product={p} />
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {activeTab === 'addresses' && (
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+              <div className="space-y-6">
+                <div className="bg-white border border-[#E5E5E0] p-6 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono text-[10px] uppercase tracking-[0.14em] px-2 py-0.5 border border-[#E5E5E0] bg-[#F9F8F6]">
+                      Profile Contact
+                    </span>
                     <button
                       type="button"
                       onClick={() => setEditingProfile((v) => !v)}
@@ -432,168 +758,207 @@ export function AccountPage() {
                     >
                       <Pencil className="w-3.5 h-3.5" />
                     </button>
-                    <Shield className="w-4 h-4 text-[#2D4A3E]" />
                   </div>
+
+                  {editingProfile ? (
+                    <form onSubmit={handleSaveProfile} className="space-y-2.5 text-xs pt-1">
+                      <input
+                        required
+                        value={profileForm.full_name}
+                        onChange={(e) =>
+                          setProfileForm({ ...profileForm, full_name: e.target.value })
+                        }
+                        placeholder="Full Name"
+                        className="w-full px-3 py-2 border border-[#E5E5E0]"
+                      />
+                      <input
+                        value={profileForm.phone}
+                        onChange={(e) =>
+                          setProfileForm({ ...profileForm, phone: e.target.value })
+                        }
+                        placeholder="Phone (+91 ...)"
+                        className="w-full px-3 py-2 font-mono border border-[#E5E5E0]"
+                      />
+                      <div className="flex gap-2">
+                        <button
+                          type="submit"
+                          className="flex-1 py-2 bg-[#111111] text-white font-mono uppercase text-[10px] tracking-[0.12em] cursor-pointer"
+                        >
+                          Save Profile
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingProfile(false)}
+                          className="px-3 py-2 border border-[#E5E5E0] font-mono uppercase text-[10px] cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </form>
+                  ) : (
+                    <>
+                      <h2 className="text-lg font-semibold">{user.full_name}</h2>
+                      <p className="text-xs text-[#6B6B6B]">{user.email}</p>
+                      {user.phone && (
+                        <p className="font-mono text-[11px] text-[#6B6B6B]">{user.phone}</p>
+                      )}
+                      {profileNotice && (
+                        <p className="font-mono text-[11px] text-[#2D4A3E]">{profileNotice}</p>
+                      )}
+                    </>
+                  )}
                 </div>
 
-                {editingProfile ? (
-                  <form onSubmit={handleSaveProfile} className="space-y-2.5 text-xs pt-1">
-                    <input
-                      required
-                      value={profileForm.full_name}
-                      onChange={(e) =>
-                        setProfileForm({ ...profileForm, full_name: e.target.value })
-                      }
-                      placeholder="Full Name"
-                      className="w-full px-3 py-2 border border-[#E5E5E0]"
-                    />
-                    <input
-                      value={profileForm.phone}
-                      onChange={(e) =>
-                        setProfileForm({ ...profileForm, phone: e.target.value })
-                      }
-                      placeholder="Phone (+91 ...)"
-                      className="w-full px-3 py-2 font-mono border border-[#E5E5E0]"
-                    />
-                    <div className="flex gap-2">
-                      <button
-                        type="submit"
-                        className="flex-1 py-2 bg-[#111111] text-white font-mono uppercase text-[10px] tracking-[0.12em] cursor-pointer"
-                      >
-                        Save Profile
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setEditingProfile(false)}
-                        className="px-3 py-2 border border-[#E5E5E0] font-mono uppercase text-[10px] cursor-pointer"
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  </form>
-                ) : (
-                  <>
-                    <h2 className="text-lg font-semibold">{user.full_name}</h2>
-                    <p className="text-xs text-[#6B6B6B]">{user.email}</p>
-                    {user.phone && (
-                      <p className="font-mono text-[11px] text-[#6B6B6B]">{user.phone}</p>
+                {/* B2B / GST Billing Profile */}
+                <form
+                  onSubmit={handleSaveGstProfile}
+                  className="bg-white border border-[#E5E5E0] p-6 space-y-3 text-xs"
+                >
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-semibold flex items-center gap-2">
+                      <Building2 className="w-4 h-4" /> B2B / GSTIN Billing
+                    </h3>
+                    {gstNotice && (
+                      <span className="font-mono text-[10px] text-[#2D4A3E]">{gstNotice}</span>
                     )}
-                    {profileNotice && (
-                      <p className="font-mono text-[11px] text-[#2D4A3E]">{profileNotice}</p>
-                    )}
-                  </>
-                )}
-
-                {(user.role === 'admin' || user.role === 'staff') && (
-                  <div className="pt-3 border-t border-[#E5E5E0] flex flex-wrap gap-2">
-                    {user.role === 'admin' && (
-                      <Link
-                        to="/admin"
-                        className="px-3 py-1.5 bg-[#111111] text-white font-mono text-[11px] uppercase tracking-[0.1em]"
-                      >
-                        Open Admin Panel
-                      </Link>
-                    )}
-                    <Link
-                      to="/staff"
-                      className="px-3 py-1.5 border border-[#111111] font-mono text-[11px] uppercase tracking-[0.1em]"
-                    >
-                      Open Staff Panel
-                    </Link>
                   </div>
-                )}
+                  <p className="text-[11px] text-[#6B6B6B]">
+                    Save company details for automatic GST input tax credit on checkout.
+                  </p>
+                  <input
+                    value={gstForm.companyName}
+                    onChange={(e) => setGstForm({ ...gstForm, companyName: e.target.value })}
+                    placeholder="Company / Studio Legal Name"
+                    className="w-full px-3 py-2 border border-[#E5E5E0]"
+                  />
+                  <input
+                    value={gstForm.gstin}
+                    onChange={(e) => setGstForm({ ...gstForm, gstin: e.target.value })}
+                    placeholder="15-Digit GSTIN (e.g. 29ABCDE1234F1Z5)"
+                    maxLength={15}
+                    className="w-full px-3 py-2 font-mono uppercase border border-[#E5E5E0]"
+                  />
+                  <button
+                    type="submit"
+                    className="w-full py-2.5 bg-[#111111] text-white font-mono text-[10px] uppercase tracking-[0.12em] cursor-pointer"
+                  >
+                    Save B2B Info
+                  </button>
+                </form>
               </div>
 
               {/* Saved Addresses */}
-              <div className="bg-white border border-[#E5E5E0] p-6 space-y-4">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-semibold flex items-center gap-2">
-                    <MapPin className="w-4 h-4" /> Saved Addresses
+              <div className="lg:col-span-2 bg-white border border-[#E5E5E0] p-6 space-y-4">
+                <div className="flex items-center justify-between border-b border-[#E5E5E0] pb-4">
+                  <h3 className="text-base font-semibold flex items-center gap-2">
+                    <MapPin className="w-4 h-4" /> Saved Shipping Addresses
                   </h3>
                   <button
                     type="button"
                     onClick={() => setShowAddrForm((v) => !v)}
-                    className="inline-flex items-center gap-1 font-mono text-[11px] uppercase hover:underline cursor-pointer"
+                    className="inline-flex items-center gap-1 px-3 py-1.5 border border-[#E5E5E0] hover:border-[#111111] font-mono text-[11px] uppercase cursor-pointer"
                   >
-                    <Plus className="w-3.5 h-3.5" /> Add
+                    <Plus className="w-3.5 h-3.5" /> Add Address
                   </button>
                 </div>
 
                 {showAddrForm && (
-                  <form onSubmit={handleAddAddress} className="space-y-2.5 text-xs pt-2">
-                    <input
-                      required
-                      placeholder="Label (Home / Studio)"
-                      value={addrForm.label}
-                      onChange={(e) => setAddrForm({ ...addrForm, label: e.target.value })}
-                      className="w-full px-3 py-2 border border-[#E5E5E0]"
-                    />
-                    <input
-                      required
-                      placeholder="Street Address"
-                      value={addrForm.line1}
-                      onChange={(e) => setAddrForm({ ...addrForm, line1: e.target.value })}
-                      className="w-full px-3 py-2 border border-[#E5E5E0]"
-                    />
-                    <div className="grid grid-cols-2 gap-2">
+                  <form onSubmit={handleAddAddress} className="space-y-3 text-xs p-4 bg-[#F9F8F6] border border-[#E5E5E0]">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <input
+                        required
+                        placeholder="Label (Home / Studio)"
+                        value={addrForm.label}
+                        onChange={(e) => setAddrForm({ ...addrForm, label: e.target.value })}
+                        className="w-full px-3 py-2 bg-white border border-[#E5E5E0]"
+                      />
+                      <input
+                        required
+                        placeholder="Street Address"
+                        value={addrForm.line1}
+                        onChange={(e) => setAddrForm({ ...addrForm, line1: e.target.value })}
+                        className="w-full px-3 py-2 bg-white border border-[#E5E5E0]"
+                      />
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <input
                         required
                         placeholder="City"
                         value={addrForm.city}
                         onChange={(e) => setAddrForm({ ...addrForm, city: e.target.value })}
-                        className="w-full px-3 py-2 border border-[#E5E5E0]"
+                        className="w-full px-3 py-2 bg-white border border-[#E5E5E0]"
                       />
                       <input
                         required
                         placeholder="Pincode"
                         value={addrForm.pincode}
                         onChange={(e) => setAddrForm({ ...addrForm, pincode: e.target.value })}
-                        className="w-full px-3 py-2 font-mono border border-[#E5E5E0]"
+                        className="w-full px-3 py-2 font-mono bg-white border border-[#E5E5E0]"
                       />
+                      <select
+                        value={addrForm.state}
+                        onChange={(e) => setAddrForm({ ...addrForm, state: e.target.value })}
+                        className="w-full px-3 py-2 border border-[#E5E5E0] bg-white"
+                      >
+                        {INDIAN_STATES.map((st) => (
+                          <option key={st} value={st}>
+                            {st}
+                          </option>
+                        ))}
+                      </select>
                     </div>
-                    <select
-                      value={addrForm.state}
-                      onChange={(e) => setAddrForm({ ...addrForm, state: e.target.value })}
-                      className="w-full px-3 py-2 border border-[#E5E5E0] bg-white"
-                    >
-                      {INDIAN_STATES.map((st) => (
-                        <option key={st} value={st}>
-                          {st}
-                        </option>
-                      ))}
-                    </select>
                     <button
                       type="submit"
-                      className="w-full py-2 bg-[#111111] text-white font-mono uppercase tracking-[0.12em] cursor-pointer"
+                      className="px-5 py-2.5 bg-[#111111] text-white font-mono uppercase tracking-[0.12em] cursor-pointer"
                     >
                       Save Address
                     </button>
                   </form>
                 )}
 
-                <div className="space-y-3">
-                  {(user.addresses || []).map((addr) => (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {(user.addresses || []).map((addr, idx) => (
                     <div
                       key={addr.id}
-                      className="p-3.5 bg-[#F9F8F6] border border-[#E5E5E0] text-xs flex justify-between gap-3"
+                      className="p-4 bg-[#F9F8F6] border border-[#E5E5E0] text-xs flex flex-col justify-between gap-3"
                     >
                       <div>
-                        <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#6B6B6B]">
-                          {addr.label}
-                        </p>
-                        <p className="font-medium mt-0.5">{addr.line1}</p>
-                        <p className="text-[#6B6B6B]">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#6B6B6B]">
+                            {addr.label}
+                          </span>
+                          {idx === 0 && (
+                            <span className="font-mono text-[9px] uppercase tracking-[0.12em] px-1.5 py-0.5 bg-[#2D4A3E] text-white">
+                              Default
+                            </span>
+                          )}
+                        </div>
+                        <p className="font-medium mt-1.5">{addr.line1}</p>
+                        <p className="text-[#6B6B6B] mt-0.5">
                           {addr.city}, {addr.state} — {addr.pincode}
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => removeAddress(addr.id)}
-                        className="text-[#6B6B6B] hover:text-red-600 self-start cursor-pointer"
-                        aria-label="Remove address"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      <div className="flex items-center justify-between pt-2 border-t border-[#E5E5E0]">
+                        {idx > 0 ? (
+                          <button
+                            type="button"
+                            onClick={() => setDefaultAddress(addr.id)}
+                            className="inline-flex items-center gap-1 font-mono text-[10px] uppercase text-[#111111] hover:underline cursor-pointer"
+                          >
+                            <Star className="w-3 h-3" /> Set Default
+                          </button>
+                        ) : (
+                          <span className="font-mono text-[10px] text-[#6B6B6B]">Primary checkout address</span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => removeAddress(addr.id)}
+                          className="text-[#6B6B6B] hover:text-red-600 cursor-pointer"
+                          aria-label="Remove address"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
                   ))}
                   {(!user.addresses || user.addresses.length === 0) && (
@@ -602,71 +967,17 @@ export function AccountPage() {
                 </div>
               </div>
             </div>
+          )}
 
-            {/* Order History */}
-            <div className="lg:col-span-2 bg-white border border-[#E5E5E0]">
-              <div className="px-6 py-4 border-b border-[#E5E5E0] flex items-center gap-2">
-                <Package className="w-4 h-4" />
-                <h2 className="text-base font-semibold">Order History</h2>
-              </div>
-
-              {myOrders.length === 0 ? (
-                <div className="p-10 text-center space-y-3">
-                  <p className="text-sm text-[#6B6B6B]">You have not placed any orders yet.</p>
-                  <Link
-                    to="/shop"
-                    className="inline-block px-5 py-2.5 bg-[#111111] text-white text-xs font-mono uppercase tracking-[0.14em]"
-                  >
-                    Browse Catalog
-                  </Link>
-                </div>
-              ) : (
-                <div className="divide-y divide-[#E5E5E0]">
-                  {myOrders.map((order) => (
-                    <div key={order.id} className="p-6 space-y-4">
-                      <div className="flex flex-wrap items-center justify-between gap-3">
-                        <div>
-                          <p className="font-mono text-sm font-semibold">{order.order_number}</p>
-                          <p className="font-mono text-[11px] text-[#6B6B6B]">
-                            {new Date(order.created_at).toLocaleDateString('en-IN')} ·{' '}
-                            {order.payment_method.toUpperCase()}
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-3">
-                          <span className="font-mono text-[11px] uppercase px-2.5 py-1 border border-[#E5E5E0] bg-[#F9F8F6]">
-                            {order.status}
-                          </span>
-                          <span className="font-mono text-sm font-semibold">
-                            {formatINR(order.total_amount)}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => setInvoiceOrder(order)}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[#E5E5E0] hover:border-[#111111] font-mono text-[11px] cursor-pointer"
-                          >
-                            <FileText className="w-3.5 h-3.5" /> Invoice
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="space-y-1.5 text-xs text-[#6B6B6B]">
-                        {(order.items || []).map((item, idx) => (
-                          <div key={idx} className="flex justify-between">
-                            <span>
-                              {item.quantity}× {item.product_name} ({item.variant_name})
-                            </span>
-                            <span className="font-mono text-[#111111]">
-                              {formatINR(item.line_total)}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
+          {activeTab === 'settings' && (
+            <AccountSettingsTab
+              user={user}
+              myOrders={myOrders}
+              loading={loading}
+              updatePassword={updatePassword}
+              signOut={signOut}
+            />
+          )}
         </div>
       )}
 

@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link, NavLink } from 'react-router-dom';
-import { Search, User, ShoppingBag, Menu, X } from 'lucide-react';
+import { Search, User, ShoppingBag, Menu, X, Heart } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { KovaLogo } from './KovaLogo';
 import { useCartStore } from '../stores/cartStore';
 import { useAuthStore } from '../stores/authStore';
+import { useUserPrefsStore } from '../stores/userPrefsStore';
 import { SearchModal } from './SearchModal';
 
 const NAV_LINKS = [
@@ -18,8 +19,20 @@ export function Navbar() {
   const items = useCartStore((s) => s.items);
   const openCart = useCartStore((s) => s.openCart);
   const user = useAuthStore((s) => s.user);
+  const savedCount = useUserPrefsStore((s) => s.savedIds.length);
   const [searchOpen, setSearchOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  useEffect(() => {
+    const handleGlobalKey = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearchOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', handleGlobalKey);
+    return () => window.removeEventListener('keydown', handleGlobalKey);
+  }, []);
 
   const itemCount = items.reduce((sum, i) => sum + i.quantity, 0);
 
@@ -77,15 +90,34 @@ export function Navbar() {
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
-              aria-label="Search catalog"
-              className="p-2 text-[#111111] hover:bg-white border border-transparent hover:border-[#E5E5E0] transition-colors cursor-pointer"
+              aria-label="Search catalog (Ctrl+K)"
+              title="Search catalog (Ctrl+K)"
+              className="inline-flex items-center gap-1.5 px-2.5 py-2 text-[#111111] hover:bg-white border border-transparent hover:border-[#E5E5E0] transition-colors cursor-pointer"
             >
               <Search className="w-4 h-4" />
+              <span className="hidden lg:inline font-mono text-[10px] text-[#6B6B6B] border border-[#E5E5E0] px-1 py-0.5 bg-[#F9F8F6]">
+                ⌘K
+              </span>
             </button>
 
             <Link
+              to="/account?tab=saved"
+              aria-label="Saved objects"
+              title="Saved objects"
+              className="relative p-2 text-[#111111] hover:bg-white border border-transparent hover:border-[#E5E5E0] transition-colors"
+            >
+              <Heart className="w-4 h-4" />
+              {savedCount > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 bg-[#111111] text-white font-mono text-[9px] flex items-center justify-center rounded-full">
+                  {savedCount}
+                </span>
+              )}
+            </Link>
+
+            <Link
               to="/account"
-              aria-label="Account"
+              aria-label="Account & Settings"
+              title="Account & Settings"
               className="p-2 text-[#111111] hover:bg-white border border-transparent hover:border-[#E5E5E0] transition-colors"
             >
               <User className="w-4 h-4" />

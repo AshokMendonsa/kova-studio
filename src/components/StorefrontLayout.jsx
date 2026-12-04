@@ -1,25 +1,51 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
+import { ArrowUp } from 'lucide-react';
+import { MotionConfig } from 'framer-motion';
 import { Navbar } from './Navbar';
 import { Footer } from './Footer';
 import { CartDrawer } from './CartDrawer';
+import { QuickCompareDrawer } from './QuickCompareDrawer';
+import { useUserPrefsStore } from '../stores/userPrefsStore';
 
 export function StorefrontLayout() {
   const { pathname, search } = useLocation();
+  const reducedMotion = useUserPrefsStore((s) => s.prefs.reducedMotion);
+  const [showTop, setShowTop] = useState(false);
 
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [pathname, search]);
 
+  useEffect(() => {
+    const onScroll = () => setShowTop(window.scrollY > 520);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
   return (
-    <div className="min-h-screen flex flex-col bg-[#F9F8F6] text-[#111111]">
-      <Navbar />
-      <main className="flex-1">
-        <Outlet />
-      </main>
-      <Footer />
-      <CartDrawer />
-    </div>
+    <MotionConfig reducedMotion={reducedMotion ? 'always' : 'user'}>
+      <div className="min-h-screen flex flex-col bg-[#F9F8F6] text-[#111111]">
+        <Navbar />
+        <main className="flex-1">
+          <Outlet />
+        </main>
+        <Footer />
+        <CartDrawer />
+        <QuickCompareDrawer />
+        {showTop && (
+          <button
+            type="button"
+            onClick={() => window.scrollTo({ top: 0, behavior: reducedMotion ? 'auto' : 'smooth' })}
+            aria-label="Back to top"
+            title="Back to top"
+            className="fixed bottom-4 right-4 z-30 p-2.5 bg-white border border-[#E5E5E0] hover:border-[#111111] text-[#111111] shadow-sm cursor-pointer transition-colors"
+          >
+            <ArrowUp className="w-4 h-4" />
+          </button>
+        )}
+      </div>
+    </MotionConfig>
   );
 }
 

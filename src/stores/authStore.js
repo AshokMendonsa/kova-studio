@@ -3,6 +3,7 @@ import { persist } from 'zustand/middleware';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { syncProfileDetails } from '../lib/supabaseSync';
 import { useStoreData } from './storeData';
+import { useUserPrefsStore } from './userPrefsStore';
 import { INITIAL_USERS } from '../data/products';
 
 const DEFAULT_PERMS = {
@@ -18,6 +19,7 @@ function purgeClientSessionStorage() {
   try {
     localStorage.removeItem('kova-auth-storage');
     localStorage.removeItem('kova-store-data');
+    localStorage.removeItem('kova-user-prefs');
     for (const key of Object.keys(localStorage)) {
       if (key.startsWith('sb-') || key.includes('supabase.auth')) {
         localStorage.removeItem(key);
@@ -119,6 +121,7 @@ export const useAuthStore = create(
             if (event === 'SIGNED_OUT') {
               purgeClientSessionStorage();
               useStoreData.getState().clearPrivateDataOnLogout();
+              useUserPrefsStore.getState().resetOnSignOut();
               set({
                 user: null,
                 pendingConfirmationEmail: null,
@@ -149,6 +152,7 @@ export const useAuthStore = create(
                     ? 'Email confirmed! Your account is now active.'
                     : state.authMessage,
               }));
+              useUserPrefsStore.getState().hydrateFromSessionUser(session.user);
               useStoreData.getState().hydrateFromSupabase();
             }
           });
@@ -181,12 +185,14 @@ export const useAuthStore = create(
           if (get().user) {
             purgeClientSessionStorage();
             useStoreData.getState().clearPrivateDataOnLogout();
+            useUserPrefsStore.getState().resetOnSignOut();
             set({ user: null, pendingConfirmationEmail: null, recoveryMode: false });
           }
           return;
         }
 
         const profile = await fetchProfileForSession(session.user);
+        useUserPrefsStore.getState().hydrateFromSessionUser(session.user);
         set({
           user: profile,
           pendingConfirmationEmail: null,
@@ -224,6 +230,7 @@ export const useAuthStore = create(
             return { ok: false, error: parsed.message };
           }
           const userObj = await fetchProfileForSession(data.user);
+          useUserPrefsStore.getState().hydrateFromSessionUser(data.user);
           set({
             user: userObj,
             loading: false,
@@ -395,6 +402,7 @@ export const useAuthStore = create(
         } finally {
           purgeClientSessionStorage();
           useStoreData.getState().clearPrivateDataOnLogout();
+          useUserPrefsStore.getState().resetOnSignOut();
           set({
             user: null,
             loading: false,
@@ -449,6 +457,20 @@ export const useAuthStore = create(
         const current = get().user;
         if (!current) return;
         const nextAddresses = (current.addresses || []).filter((a) => a.id !== addressId);
+        set({ user: { ...current, addresses: nextAddresses } });
+        const res = await syncProfileDetails(current.id, { addresses: nextAddresses });
+        if (!res.ok) {
+          set({ user: current });
+        }
+      },
+
+      setDefaultAddress: async (addressId) => {
+        const current = get().user;
+        if (!current) return;
+        const list = current.addresses || [];
+        const target = list.find((a) => a.id === addressId);
+        if (!target) return;
+        const nextAddresses = [target, ...list.filter((a) => a.id !== addressId)];
         set({ user: { ...current, addresses: nextAddresses } });
         const res = await syncProfileDetails(current.id, { addresses: nextAddresses });
         if (!res.ok) {

@@ -1,11 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useSearchParams, Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { ChevronDown, Check, ArrowLeft, ShieldCheck } from 'lucide-react';
+import { ChevronDown, Check, ArrowLeft, ShieldCheck, Heart, Scale, Share2 } from 'lucide-react';
 import { useStoreData } from '../../stores/storeData';
 import { useCartStore } from '../../stores/cartStore';
+import { useUserPrefsStore, formatConfiguredPrice } from '../../stores/userPrefsStore';
 import { formatINR } from '../../utils/commerce';
 import { SafeImage } from '../../components/SafeImage';
+import { ProductCard } from '../../components/ProductCard';
 import { getVariantPreviewStyle } from '../../utils/colorPreview';
 
 export function ProductDetailPage() {
@@ -15,6 +17,13 @@ export function ProductDetailPage() {
   const storeSettings = useStoreData((s) => s.storeSettings);
   const addItem = useCartStore((s) => s.addItem);
   const openCart = useCartStore((s) => s.openCart);
+  const prefs = useUserPrefsStore((s) => s.prefs);
+  const savedIds = useUserPrefsStore((s) => s.savedIds);
+  const compareIds = useUserPrefsStore((s) => s.compareIds);
+  const recentIds = useUserPrefsStore((s) => s.recentIds);
+  const toggleSaved = useUserPrefsStore((s) => s.toggleSaved);
+  const toggleCompare = useUserPrefsStore((s) => s.toggleCompare);
+  const recordRecentView = useUserPrefsStore((s) => s.recordRecentView);
 
   const product = products.find((p) => p.slug === slug);
   const initialVariantParam = Number(searchParams.get('variant') || 0);
@@ -24,6 +33,7 @@ export function ProductDetailPage() {
   );
   const [openAccordion, setOpenAccordion] = useState('specs');
   const [added, setAdded] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
 
   useEffect(() => {
     const paramIdx = Number(searchParams.get('variant') || 0);
@@ -33,8 +43,11 @@ export function ProductDetailPage() {
     const imgCount = product?.images?.length || 1;
     setSelectedVariantIdx(safeVariantIdx);
     setSelectedImage(imgCount > 1 ? safeVariantIdx % imgCount : 0);
+    if (product?.id) {
+      recordRecentView(product.id);
+    }
     window.scrollTo(0, 0);
-  }, [slug, searchParams, product]);
+  }, [slug, searchParams, product, recordRecentView]);
 
   if (!product) {
     return (
@@ -60,6 +73,28 @@ export function ProductDetailPage() {
   const activeVariant = variants[selectedVariantIdx] || variants[0];
   const preview = getVariantPreviewStyle(activeVariant, selectedVariantIdx);
   const outOfStock = Number(product.stock) <= 0;
+  const isSaved = savedIds.includes(product.id);
+  const isCompared = compareIds.includes(product.id);
+  const shownPrice = formatConfiguredPrice(
+    product.price_inr,
+    product.gst_rate,
+    prefs.taxDisplay
+  );
+  const recentProducts = recentIds
+    .filter((id) => id !== product.id)
+    .map((id) => products.find((p) => p.id === id))
+    .filter(Boolean)
+    .slice(0, 4);
+
+  const handleCopyShare = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setLinkCopied(true);
+      setTimeout(() => setLinkCopied(false), 2000);
+    } catch {
+      // Ignore clipboard failure
+    }
+  };
 
   const handleSelectVariant = (idx) => {
     setSelectedVariantIdx(idx);
@@ -205,7 +240,7 @@ export function ProductDetailPage() {
 
               <div className="mt-4 flex items-baseline gap-3">
                 <span className="font-mono text-2xl font-semibold">
-                  {formatINR(product.price_inr)}
+                  {formatINR(shownPrice)}
                 </span>
                 {product.compare_at_price_inr && (
                   <span className="font-mono text-sm text-[#6B6B6B] line-through">
@@ -213,7 +248,9 @@ export function ProductDetailPage() {
                   </span>
                 )}
                 <span className="font-mono text-[11px] text-[#6B6B6B]">
-                  incl. {product.gst_rate}% GST
+                  {prefs.taxDisplay === 'excl'
+                    ? `+ ${product.gst_rate}% GST`
+                    : `incl. ${product.gst_rate}% GST`}
                 </span>
               </div>
             </div>
@@ -284,9 +321,44 @@ export function ProductDetailPage() {
                   <Check className="w-4 h-4" /> Added ✓
                 </>
               ) : (
-                `Add to Bag — ${formatINR(product.price_inr)}`
+                `Add to Bag — ${formatINR(shownPrice)}`
               )}
             </motion.button>
+
+            <div className="grid grid-cols-3 gap-2">
+              <button
+                type="button"
+                onClick={() => toggleSaved(product.id)}
+                className={`py-2.5 border font-mono text-[10px] uppercase tracking-[0.1em] inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                  isSaved
+                    ? 'border-[#111111] bg-[#111111] text-white'
+                    : 'border-[#E5E5E0] bg-white text-[#111111] hover:border-[#111111]'
+                }`}
+              >
+                <Heart className={`w-3.5 h-3.5 ${isSaved ? 'fill-current' : ''}`} />
+                <span>{isSaved ? 'Saved' : 'Save'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => toggleCompare(product.id)}
+                className={`py-2.5 border font-mono text-[10px] uppercase tracking-[0.1em] inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                  isCompared
+                    ? 'border-[#2D4A3E] bg-[#2D4A3E] text-white'
+                    : 'border-[#E5E5E0] bg-white text-[#111111] hover:border-[#111111]'
+                }`}
+              >
+                <Scale className="w-3.5 h-3.5" />
+                <span>{isCompared ? 'Comparing' : 'Compare'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleCopyShare}
+                className="py-2.5 border border-[#E5E5E0] bg-white hover:border-[#111111] text-[#111111] font-mono text-[10px] uppercase tracking-[0.1em] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                {linkCopied ? <Check className="w-3.5 h-3.5 text-[#2D4A3E]" /> : <Share2 className="w-3.5 h-3.5" />}
+                <span>{linkCopied ? 'Copied' : 'Share'}</span>
+              </button>
+            </div>
 
             <div className="flex items-center gap-2 text-xs text-[#6B6B6B]">
               <ShieldCheck className="w-4 h-4 text-[#2D4A3E] shrink-0" />
@@ -320,11 +392,36 @@ export function ProductDetailPage() {
         </div>
       </div>
 
+      {/* Recently Viewed Strip */}
+      {recentProducts.length > 0 && (
+        <section className="mt-16 pt-12 border-t border-[#E5E5E0]">
+          <div className="flex items-end justify-between mb-6">
+            <div>
+              <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#6B6B6B] mb-1">
+                Recently Inspected
+              </p>
+              <h2 className="text-xl font-semibold text-[#111111]">Recently Viewed Objects</h2>
+            </div>
+            <Link
+              to="/shop"
+              className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#6B6B6B] hover:text-[#111111]"
+            >
+              View Catalog →
+            </Link>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            {recentProducts.map((rp) => (
+              <ProductCard key={rp.id} product={rp} />
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* Mobile Sticky Purchase Bar */}
       <div className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-t border-[#E5E5E0] px-4 py-3 flex items-center justify-between gap-4">
         <div className="min-w-0">
           <p className="text-xs font-medium truncate">{product.name}</p>
-          <p className="font-mono text-sm font-semibold">{formatINR(product.price_inr)}</p>
+          <p className="font-mono text-sm font-semibold">{formatINR(shownPrice)}</p>
         </div>
         <motion.button
           type="button"

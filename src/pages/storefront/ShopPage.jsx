@@ -1,8 +1,18 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { SlidersHorizontal, Search, ChevronLeft, ChevronRight } from 'lucide-react';
+import {
+  SlidersHorizontal,
+  Search,
+  ChevronLeft,
+  ChevronRight,
+  Heart,
+  LayoutGrid,
+  Grid3x3,
+} from 'lucide-react';
 import { useStoreData } from '../../stores/storeData';
+import { useUserPrefsStore } from '../../stores/userPrefsStore';
 import { ProductCard } from '../../components/ProductCard';
+import { QuickViewModal } from '../../components/QuickViewModal';
 import { COLOR_CATEGORIES, matchesColorCategory } from '../../utils/colorPreview';
 
 const PAGE_SIZE = 16;
@@ -10,13 +20,18 @@ const PAGE_SIZE = 16;
 export function ShopPage() {
   const products = useStoreData((s) => s.products);
   const categories = useStoreData((s) => s.categories);
+  const prefs = useUserPrefsStore((s) => s.prefs);
+  const savedIds = useUserPrefsStore((s) => s.savedIds);
+  const updatePrefs = useUserPrefsStore((s) => s.updatePrefs);
   const [searchParams, setSearchParams] = useSearchParams();
 
   const activeCategory = searchParams.get('category') || 'all';
-  const activeColor = searchParams.get('color') || 'all';
+  const activeColor = searchParams.get('color') || prefs.preferredFinish || 'all';
   const initialQuery = searchParams.get('q') || '';
   const [searchQuery, setSearchQuery] = useState(initialQuery);
   const [sortBy, setSortBy] = useState('featured');
+  const [savedOnly, setSavedOnly] = useState(false);
+  const [quickViewState, setQuickViewState] = useState(null);
   const [page, setPage] = useState(1);
 
   useEffect(() => {
@@ -38,7 +53,7 @@ export function ShopPage() {
   const handleColorChange = (colorId) => {
     const next = new URLSearchParams(searchParams);
     if (colorId === 'all') {
-      next.delete('color');
+      next.set('color', 'all');
     } else {
       next.set('color', colorId);
     }
@@ -78,6 +93,7 @@ export function ShopPage() {
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const base = products.filter((p) => {
+      if (savedOnly && !savedIds.includes(p.id)) return false;
       const catMatch = activeCategory === 'all' || p.category_slug === activeCategory;
       if (!catMatch) return false;
       if (!matchesColorCategory(p, activeColor)) return false;
@@ -98,7 +114,7 @@ export function ShopPage() {
       base.sort((a, b) => Number(b.is_featured) - Number(a.is_featured));
     }
     return base;
-  }, [products, activeCategory, activeColor, searchQuery, sortBy]);
+  }, [products, activeCategory, activeColor, searchQuery, sortBy, savedOnly, savedIds]);
 
   const totalPages = Math.max(1, Math.ceil(filteredProducts.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
@@ -187,6 +203,42 @@ export function ShopPage() {
               <option value="price-desc">Price: High–Low</option>
             </select>
           </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setSavedOnly((v) => !v);
+              setPage(1);
+            }}
+            className={`inline-flex items-center gap-1.5 px-3 py-2 border font-mono text-[11px] uppercase tracking-[0.1em] cursor-pointer transition-colors ${
+              savedOnly
+                ? 'bg-[#111111] text-white border-[#111111]'
+                : 'bg-white border-[#E5E5E0] text-[#6B6B6B] hover:border-[#111111]'
+            }`}
+          >
+            <Heart className={`w-3.5 h-3.5 ${savedOnly ? 'fill-current' : ''}`} />
+            <span>Saved ({savedIds.length})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              updatePrefs({
+                gridDensity: prefs.gridDensity === 'compact' ? 'comfortable' : 'compact',
+              })
+            }
+            title={
+              prefs.gridDensity === 'compact' ? 'Switch to 4-column grid' : 'Switch to compact grid'
+            }
+            aria-label="Toggle grid density"
+            className="p-2 bg-white border border-[#E5E5E0] hover:border-[#111111] text-[#111111] cursor-pointer"
+          >
+            {prefs.gridDensity === 'compact' ? (
+              <LayoutGrid className="w-4 h-4" />
+            ) : (
+              <Grid3x3 className="w-4 h-4" />
+            )}
+          </button>
         </div>
       </div>
 
@@ -229,12 +281,13 @@ export function ShopPage() {
       {paginatedProducts.length === 0 ? (
         <div className="bg-white border border-[#E5E5E0] p-12 text-center text-sm text-[#6B6B6B] space-y-3">
           <p>No products match your filter criteria.</p>
-          {(activeCategory !== 'all' || activeColor !== 'all' || searchQuery) && (
+          {(activeCategory !== 'all' || activeColor !== 'all' || searchQuery || savedOnly) && (
             <button
               type="button"
               onClick={() => {
                 setSearchQuery('');
-                setSearchParams({});
+                setSavedOnly(false);
+                setSearchParams({ color: 'all' });
                 setPage(1);
               }}
               className="inline-flex items-center px-4 py-2 bg-[#111111] text-white font-mono text-[11px] uppercase tracking-[0.12em] cursor-pointer"
@@ -245,12 +298,19 @@ export function ShopPage() {
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          <div
+            className={`grid gap-4 sm:gap-5 ${
+              prefs.gridDensity === 'compact'
+                ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-5'
+                : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4'
+            }`}
+          >
             {paginatedProducts.map((product) => (
               <ProductCard
                 key={product.id}
                 product={product}
                 activeColorFilter={activeColor}
+                onQuickView={(prod, vIdx) => setQuickViewState({ product: prod, variantIdx: vIdx })}
               />
             ))}
           </div>
@@ -301,6 +361,11 @@ export function ShopPage() {
           )}
         </>
       )}
+      <QuickViewModal
+        product={quickViewState?.product}
+        initialVariantIdx={quickViewState?.variantIdx || 0}
+        onClose={() => setQuickViewState(null)}
+      />
     </div>
   );
 }
