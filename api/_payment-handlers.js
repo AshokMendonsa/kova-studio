@@ -466,3 +466,129 @@ export async function verifyRazorpayPayment(body, env = process.env) {
     },
   };
 }
+
+export async function handleRazorpayWebhook(rawBody, signature, env = process.env) {
+  const webhookSecret = env.RAZORPAY_WEBHOOK_SECRET?.trim();
+  const payloadText = Buffer.isBuffer(rawBody) ? rawBody.toString('utf8') : String(rawBody || '');
+
+  if (!payloadText) {
+    return { status: 400, data: { error: 'Empty webhook payload.' } };
+  }
+
+  if (webhookSecret) {
+    if (!signature) {
+      return { status: 401, data: { error: 'Missing x-razorpay-signature header.' } };
+    }
+    const expected = crypto
+      .createHmac('sha256', webhookSecret)
+      .update(payloadText)
+      .digest('hex');
+    const expectedBuf = Buffer.from(expected, 'utf8');
+    const receivedBuf = Buffer.from(String(signature).trim(), 'utf8');
+    const valid =
+      expectedBuf.length === receivedBuf.length &&
+      crypto.timingSafeEqual(expectedBuf, receivedBuf);
+
+    if (!valid) {
+      return { status: 401, data: { error: 'Invalid Razorpay webhook signature.' } };
+    }
+  }
+
+  let eventPayload;
+  try {
+    eventPayload = JSON.parse(payloadText);
+  } catch {
+    return { status: 400, data: { error: 'Malformed JSON payload.' } };
+  }
+
+  const eventName = eventPayload?.event || 'unknown';
+  const paymentEntity = eventPayload?.payload?.payment?.entity || null;
+  const orderEntity = eventPayload?.payload?.order?.entity || null;
+  const refundEntity = eventPayload?.payload?.refund?.entity || null;
+
+  const orderNumber =
+    paymentEntity?.notes?.order_number ||
+    orderEntity?.notes?.order_number ||
+    '';
+
+  const statusUpdate =
+    eventName === 'payment.captured' || eventName === 'order.paid'
+      ? { payment_status: 'paid', status: 'Confirmed' }
+      : eventName === 'payment.failed'
+      ? { payment_status: 'failed' }
+      : eventName === 'refund.processed'
+      ? { payment_status: 'refunded', status: 'Cancelled' }
+      : null;
+
+  const supabaseUrl = (env.SUPABASE_URL || env.VITE_SUPABASE_URL || '').trim().replace(/\/$/, '');
+  const serviceKey = (env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+  let orderSynced = false;
+
+  if (statusUpdate && orderNumber && supabaseUrl && serviceKey) {
+    try {
+      const patchBody = {
+        ...statusUpdate,
+        ...(paymentEntity?.id ? { payment_reference: paymentEntity.id } : {}),
+        ...(paymentEntity?.method ? { payment_channel: paymentEntity.method } : {}),
+      };
+      const resp = await fetch(
+        `${supabaseUrl}/rest/v1/orders?order_number=eq.${encodeURIComponent(orderNumber)}`,
+        {
+          method: 'PATCH',
+          headers: {
+            apikey: serviceKey,
+            Authorization: `Bearer ${serviceKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(patchBody),
+        }
+      );
+      orderSynced = resp.ok;
+    } catch {
+      orderSynced = false;
+    }
+  }
+
+  // Optional receipt/alert email via Resend when RESEND_API_KEY is configured
+  const resendKey = (env.RESEND_API_KEY || '').trim();
+  const recipientEmail =
+    paymentEntity?.email || paymentEntity?.notes?.customer_email || '';
+  let emailSent = false;
+
+  if (resendKey && recipientEmail && (eventName === 'payment.captured' || eventName === 'order.paid')) {
+    try {
+      const amountInr = ((Number(paymentEntity?.amount || orderEntity?.amount || 0)) / 100).toFixed(2);
+      const fromAddr = (env.EMAIL_FROM || 'KOVA Studio <onboarding@resend.dev>').trim();
+      const emailResp = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${resendKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from: fromAddr,
+          to: [recipientEmail],
+          subject: `KOVA Payment Confirmed${orderNumber ? ` · ${orderNumber}` : ''}`,
+          html: `<p>Your payment of <strong>INR ${amountInr}</strong> (${paymentEntity?.id || 'Razorpay'}) has been captured.</p><p>Order Reference: ${orderNumber || 'KOVA Studio Checkout'}</p>`,
+        }),
+      });
+      emailSent = emailResp.ok;
+    } catch {
+      emailSent = false;
+    }
+  }
+
+  return {
+    status: 200,
+    data: {
+      received: true,
+      event: eventName,
+      payment_id: paymentEntity?.id || refundEntity?.payment_id || null,
+      order_number: orderNumber || null,
+      order_synced: orderSynced,
+      email_sent: emailSent,
+      verified_signature: Boolean(webhookSecret),
+      processed_at: new Date().toISOString(),
+    },
+  };
+}

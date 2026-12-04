@@ -9,7 +9,19 @@ import {
   listStripeTransactions,
   createRazorpayOrder,
   verifyRazorpayPayment,
+  handleRazorpayWebhook,
 } from './api/_payment-handlers.js';
+
+function readRawText(req) {
+  return new Promise((resolve, reject) => {
+    let raw = '';
+    req.on('data', (chunk) => {
+      raw += chunk;
+    });
+    req.on('end', () => resolve(raw));
+    req.on('error', reject);
+  });
+}
 
 function readJsonBody(req) {
   return new Promise((resolve, reject) => {
@@ -79,6 +91,21 @@ function attachPaymentMiddleware(middlewares, env) {
         const body = await readJsonBody(req);
         const result = await verifyRazorpayPayment(body, env);
         return sendJson(result.status, result.data);
+      }
+
+      if (urlObj.pathname === '/api/razorpay/webhook' && req.method === 'POST') {
+        const raw = await readRawText(req);
+        const signature = req.headers['x-razorpay-signature'];
+        const result = await handleRazorpayWebhook(raw, signature, env);
+        return sendJson(result.status, result.data);
+      }
+
+      if (urlObj.pathname === '/api/razorpay/webhook' && req.method === 'GET') {
+        return sendJson(200, {
+          ok: true,
+          endpoint: 'kova-razorpay-webhook',
+          signature_verification: Boolean(env.RAZORPAY_WEBHOOK_SECRET),
+        });
       }
 
       return sendJson(404, { error: 'API route not found' });
