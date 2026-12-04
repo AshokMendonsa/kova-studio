@@ -2,6 +2,7 @@ import React, { Suspense, lazy, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { StorefrontLayout } from './components/StorefrontLayout';
 import { ProtectedRoute } from './components/ProtectedRoute';
+import { PageLoader, TopProgressBar } from './components/PageLoader';
 import { useAuthStore } from './stores/authStore';
 import { useStoreData } from './stores/storeData';
 
@@ -34,16 +35,6 @@ const StaffTasks = lazy(() => import('./pages/staff/StaffTasks'));
 const StaffReports = lazy(() => import('./pages/staff/StaffReports'));
 const StaffProfile = lazy(() => import('./pages/staff/StaffProfile'));
 
-function RouteLoader() {
-  return (
-    <div className="min-h-[60vh] flex items-center justify-center bg-[#F9F8F6]">
-      <span className="font-mono text-xs uppercase tracking-[0.16em] text-[#6B6B6B]">
-        Loading Workspace...
-      </span>
-    </div>
-  );
-}
-
 export function App() {
   const initAuth = useAuthStore((s) => s.initAuth);
   const hydrateFromSupabase = useStoreData((s) => s.hydrateFromSupabase);
@@ -58,7 +49,8 @@ export function App() {
 
   return (
     <BrowserRouter>
-      <Suspense fallback={<RouteLoader />}>
+      <TopProgressBar />
+      <Suspense fallback={<PageLoader />}>
         <Routes>
           {/* Customer Storefront */}
           <Route element={<StorefrontLayout />}>

@@ -17,8 +17,113 @@
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
+    <style>
+      #kova-boot-loader {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        background: #F9F8F6;
+        color: #111111;
+        transition: opacity 280ms cubic-bezier(0.22, 1, 0.36, 1),
+          transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      #kova-boot-loader.kova-boot-exit {
+        opacity: 0;
+        transform: translateY(-6px);
+        pointer-events: none;
+      }
+      .kova-loader-frame {
+        position: relative;
+        width: 72px;
+        height: 72px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border: 1px solid #E5E5E0;
+        background: #FFFFFF;
+      }
+      .kova-loader-corner {
+        position: absolute;
+        width: 8px;
+        height: 8px;
+        border-color: #111111;
+      }
+      .kova-loader-corner.tl { top: -1px; left: -1px; border-top: 1.5px solid; border-left: 1.5px solid; }
+      .kova-loader-corner.tr { top: -1px; right: -1px; border-top: 1.5px solid; border-right: 1.5px solid; }
+      .kova-loader-corner.bl { bottom: -1px; left: -1px; border-bottom: 1.5px solid; border-left: 1.5px solid; }
+      .kova-loader-corner.br { bottom: -1px; right: -1px; border-bottom: 1.5px solid; border-right: 1.5px solid; }
+      .kova-loader-bar {
+        transform-origin: bottom;
+        animation: kovaBarRise 560ms cubic-bezier(0.22, 1, 0.36, 1) infinite alternate;
+      }
+      .kova-loader-chevron {
+        animation: kovaChevronShift 560ms cubic-bezier(0.22, 1, 0.36, 1) infinite alternate;
+      }
+      .kova-loader-track {
+        width: 148px;
+        height: 1.5px;
+        background: #E5E5E0;
+        overflow: hidden;
+        margin-top: 18px;
+        position: relative;
+      }
+      .kova-loader-sweep {
+        position: absolute;
+        inset: 0;
+        width: 45%;
+        background: linear-gradient(90deg, transparent, #2D4A3E, #111111);
+        animation: kovaSweepX 780ms cubic-bezier(0.4, 0, 0.2, 1) infinite;
+      }
+      .kova-loader-label {
+        margin-top: 11px;
+        font-family: "JetBrains Mono", ui-monospace, monospace;
+        font-size: 10px;
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+        color: #6B6B6B;
+      }
+      @keyframes kovaBarRise {
+        0% { transform: scaleY(0.72); opacity: 0.55; }
+        100% { transform: scaleY(1); opacity: 1; }
+      }
+      @keyframes kovaChevronShift {
+        0% { transform: translateX(3px); opacity: 0.55; }
+        100% { transform: translateX(0); opacity: 1; }
+      }
+      @keyframes kovaSweepX {
+        0% { transform: translateX(-110%); }
+        100% { transform: translateX(250%); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .kova-loader-bar, .kova-loader-chevron, .kova-loader-sweep {
+          animation: none;
+        }
+      }
+    </style>
   </head>
   <body class="bg-[#F9F8F6] text-[#111111] antialiased selection:bg-[#111111] selection:text-[#F9F8F6]">
+    <div id="kova-boot-loader" role="status" aria-label="Loading KOVA Studio">
+      <div class="kova-loader-frame">
+        <span class="kova-loader-corner tl"></span>
+        <span class="kova-loader-corner tr"></span>
+        <span class="kova-loader-corner bl"></span>
+        <span class="kova-loader-corner br"></span>
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <rect class="kova-loader-bar" x="3" y="3" width="4.2" height="18" fill="#111111" />
+          <polygon
+            class="kova-loader-chevron"
+            points="10.2,12 20.5,3 15.2,3 7.8,10.2 7.8,13.8 15.2,21 20.5,21"
+            fill="#111111"
+          />
+        </svg>
+      </div>
+      <div class="kova-loader-track"><div class="kova-loader-sweep"></div></div>
+      <div class="kova-loader-label">KOVA · STUDIO SYSTEMS</div>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
