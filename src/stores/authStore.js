@@ -305,7 +305,7 @@ export const useAuthStore = create(
           loading: false,
           pendingConfirmationEmail: cleanEmail,
           resendCooldownUntil: Date.now() + 60000,
-          authMessage: `Confirmation link re-sent to ${cleanEmail}. Check your inbox and spam folder.`,
+          authMessage: `Verification request sent for ${cleanEmail}. Check inbox/spam (note: Supabase only sends mail if "Confirm email" is ON in Supabase Auth and within SMTP limits).`,
         });
         return { ok: true };
       },
