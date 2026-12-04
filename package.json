@@ -12,6 +12,7 @@
     "@supabase/supabase-js": "^2.120.0",
     "framer-motion": "^12.4.10",
     "lucide-react": "^0.479.0",
+    "nodemailer": "^10.6.3",
     "qrcode": "^1.5.4",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",

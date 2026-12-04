@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { sendTransactionalEmail } from './_mailer.js';
 
 function formEncode(params, prefix = '') {
   const entries = [];
@@ -549,30 +550,23 @@ export async function handleRazorpayWebhook(rawBody, signature, env = process.en
     }
   }
 
-  // Optional receipt/alert email via Resend when RESEND_API_KEY is configured
-  const resendKey = (env.RESEND_API_KEY || '').trim();
+  // Payment capture receipt email via Gmail SMTP (Nodemailer) or Resend
   const recipientEmail =
     paymentEntity?.email || paymentEntity?.notes?.customer_email || '';
   let emailSent = false;
 
-  if (resendKey && recipientEmail && (eventName === 'payment.captured' || eventName === 'order.paid')) {
+  if (recipientEmail && eventName === 'payment.captured') {
     try {
-      const amountInr = ((Number(paymentEntity?.amount || orderEntity?.amount || 0)) / 100).toFixed(2);
-      const fromAddr = (env.EMAIL_FROM || 'KOVA Studio <onboarding@resend.dev>').trim();
-      const emailResp = await fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${resendKey}`,
-          'Content-Type': 'application/json',
+      const amountInr = ((Number(paymentEntity?.amount || orderEntity?.amount || 0)) / 100).toLocaleString('en-IN');
+      const mailResult = await sendTransactionalEmail(
+        {
+          to: recipientEmail,
+          subject: `KOVA Payment Receipt${orderNumber ? ` · ${orderNumber}` : ''}`,
+          html: `<p>Your Razorpay payment of <strong>&#8377;${amountInr}</strong> (ID: ${paymentEntity?.id || 'Captured'}) has been confirmed.</p><p>Order Reference: <strong>${orderNumber || 'KOVA Studio Checkout'}</strong></p><p><a href="https://kova-studio-opal.vercel.app/account">View Order Status</a></p>`,
         },
-        body: JSON.stringify({
-          from: fromAddr,
-          to: [recipientEmail],
-          subject: `KOVA Payment Confirmed${orderNumber ? ` · ${orderNumber}` : ''}`,
-          html: `<p>Your payment of <strong>INR ${amountInr}</strong> (${paymentEntity?.id || 'Razorpay'}) has been captured.</p><p>Order Reference: ${orderNumber || 'KOVA Studio Checkout'}</p>`,
-        }),
-      });
-      emailSent = emailResp.ok;
+        env
+      );
+      emailSent = Boolean(mailResult?.ok);
     } catch {
       emailSent = false;
     }

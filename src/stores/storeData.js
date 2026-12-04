@@ -618,6 +618,13 @@ export const useStoreData = create(
         });
         syncOrderCreate(newOrder);
         syncActivityLog(logEntry);
+        if (typeof window !== 'undefined' && newOrder.customer_email?.includes('@')) {
+          fetch('/api/orders/send-confirmation', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(newOrder),
+          }).catch(() => {});
+        }
         return newOrder;
       },
 
