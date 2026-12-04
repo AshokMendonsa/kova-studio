@@ -1,21 +1,28 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { UserPlus, Shield, RefreshCw, Search, CheckCircle2, AlertCircle, Info } from 'lucide-react';
+import {
+  UserPlus,
+  Shield,
+  RefreshCw,
+  Search,
+  CheckCircle2,
+  AlertCircle,
+  Info,
+  CheckSquare,
+  Power,
+} from 'lucide-react';
 import { useStoreData } from '../../stores/storeData';
 import { useAuthStore } from '../../stores/authStore';
 import { isSupabaseConfigured } from '../../lib/supabase';
-
-const PERMISSION_KEYS = [
-  { key: 'can_manage_orders', label: 'Manage Orders' },
-  { key: 'can_manage_inventory', label: 'Manage Inventory' },
-  { key: 'can_view_customers', label: 'View Customers' },
-  { key: 'can_manage_coupons', label: 'Manage Coupons' },
-];
+import { STAFF_PERMISSION_DEFS, DEFAULT_STAFF_PERMISSIONS } from '../../utils/commerce';
 
 export function AdminUsers() {
   const users = useStoreData((s) => s.users) || [];
-  const createUserOrStaff = useStoreData((s) => s.createUserOrStaff);
+  const staffTasks = useStoreData((s) => s.staffTasks) || [];
+  const activityLogs = useStoreData((s) => s.activityLogs) || [];
+  const inviteStaffMember = useStoreData((s) => s.inviteStaffMember);
   const updateUserRoleAndPermissions = useStoreData((s) => s.updateUserRoleAndPermissions);
   const refreshUsersFromSupabase = useStoreData((s) => s.refreshUsersFromSupabase);
+  const addStaffTask = useStoreData((s) => s.addStaffTask);
   const currentUser = useAuthStore((s) => s.user);
   const syncPermissionsFromDirectory = useAuthStore((s) => s.syncPermissionsFromDirectory);
 
@@ -25,17 +32,26 @@ export function AdminUsers() {
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState('all');
   const [feedback, setFeedback] = useState({ type: '', text: '' });
+  const [taskModalUser, setTaskModalUser] = useState(null);
+  const [taskForm, setTaskForm] = useState({
+    title: '',
+    description: '',
+    priority: 'normal',
+    related_ref: '',
+  });
 
   const [form, setForm] = useState({
     full_name: '',
     email: '',
     phone: '',
     role: 'staff',
+    staff_title: 'Operations Associate',
+    department: 'Operations',
     permissions: {
+      ...DEFAULT_STAFF_PERMISSIONS,
       can_manage_orders: true,
-      can_manage_inventory: false,
+      can_manage_shipments: true,
       can_view_customers: true,
-      can_manage_coupons: false,
     },
   });
 
@@ -77,26 +93,16 @@ export function AdminUsers() {
       if (!ok) return;
     }
 
+    const allTruePerms = Object.fromEntries(STAFF_PERMISSION_DEFS.map((p) => [p.key, true]));
     const nextPerms =
       nextRole === 'admin'
-        ? {
-            can_manage_orders: true,
-            can_manage_inventory: true,
-            can_view_customers: true,
-            can_manage_coupons: true,
-          }
+        ? allTruePerms
         : nextRole === 'customer'
-        ? {
-            can_manage_orders: false,
-            can_manage_inventory: false,
-            can_view_customers: false,
-            can_manage_coupons: false,
-          }
+        ? { ...DEFAULT_STAFF_PERMISSIONS }
         : user.permissions || {
+            ...DEFAULT_STAFF_PERMISSIONS,
             can_manage_orders: true,
-            can_manage_inventory: false,
             can_view_customers: true,
-            can_manage_coupons: false,
           };
 
     setSavingId(user.id);
@@ -139,20 +145,72 @@ export function AdminUsers() {
     });
   };
 
-  const handleCreateStaff = (e) => {
+  const handleToggleActive = async (user) => {
+    if (user.id === currentUser?.id) {
+      setFeedback({ type: 'error', text: 'You cannot suspend your own active admin account.' });
+      return;
+    }
+    const nextActive = user.is_active === false;
+    setSavingId(user.id);
+    setFeedback({ type: '', text: '' });
+    const res = await updateUserRoleAndPermissions(user.id, user.role, user.permissions || {}, {
+      is_active: nextActive,
+    });
+    setSavingId('');
+    if (!res.ok) {
+      setFeedback({ type: 'error', text: res.error || 'Failed to update active state.' });
+      return;
+    }
+    syncPermissionsFromDirectory(useStoreData.getState().users);
+    setFeedback({
+      type: 'success',
+      text: `${user.full_name || user.email} is now ${nextActive ? 'Active' : 'Suspended'}.`,
+    });
+  };
+
+  const handleAssignTask = async (e) => {
     e.preventDefault();
-    createUserOrStaff(form);
+    if (!taskModalUser) return;
+    await addStaffTask({
+      ...taskForm,
+      assigned_to: taskModalUser.id,
+      related_entity: 'general',
+    });
+    setFeedback({
+      type: 'success',
+      text: `Assigned task "${taskForm.title}" to ${taskModalUser.full_name || taskModalUser.email}.`,
+    });
+    setTaskModalUser(null);
+    setTaskForm({ title: '', description: '', priority: 'normal', related_ref: '' });
+  };
+
+  const handleCreateStaff = async (e) => {
+    e.preventDefault();
+    setSavingId('inviting');
+    setFeedback({ type: '', text: '' });
+    const res = await inviteStaffMember(form);
+    setSavingId('');
+    if (!res.ok) {
+      setFeedback({ type: 'error', text: res.error || 'Failed to provision staff account.' });
+      return;
+    }
     setShowInvite(false);
+    setFeedback({
+      type: 'success',
+      text: `Provisioned ${form.role} access for ${form.email}.`,
+    });
     setForm({
       full_name: '',
       email: '',
       phone: '',
       role: 'staff',
+      staff_title: 'Operations Associate',
+      department: 'Operations',
       permissions: {
+        ...DEFAULT_STAFF_PERMISSIONS,
         can_manage_orders: true,
-        can_manage_inventory: false,
+        can_manage_shipments: true,
         can_view_customers: true,
-        can_manage_coupons: false,
       },
     });
   };
@@ -178,15 +236,13 @@ export function AdminUsers() {
               Refresh Profiles
             </button>
           )}
-          {!isSupabaseConfigured && (
-            <button
-              type="button"
-              onClick={() => setShowInvite((v) => !v)}
-              className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#111111] text-white text-xs uppercase tracking-[0.12em] hover:bg-[#2A2A2A] cursor-pointer"
-            >
-              <UserPlus className="w-4 h-4" /> Create Staff / User
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => setShowInvite((v) => !v)}
+            className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#111111] text-white text-xs uppercase tracking-[0.12em] hover:bg-[#2A2A2A] cursor-pointer"
+          >
+            <UserPlus className="w-4 h-4" /> Create / Invite Staff
+          </button>
         </div>
       </div>
 
@@ -221,15 +277,17 @@ export function AdminUsers() {
         </div>
       )}
 
-      {showInvite && !isSupabaseConfigured && (
+      {showInvite && (
         <form
           onSubmit={handleCreateStaff}
           className="bg-white border border-[#E5E5E0] p-6 space-y-4 text-xs"
         >
           <p className="font-mono uppercase tracking-[0.14em] text-[#6B6B6B]">
-            Provision Demo Account
+            {isSupabaseConfigured
+              ? 'Invite Staff Account via Supabase Admin API'
+              : 'Provision Demo Staff / User'}
           </p>
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <input
               required
               placeholder="Full Name"
@@ -251,6 +309,20 @@ export function AdminUsers() {
               onChange={(e) => setForm({ ...form, phone: e.target.value })}
               className="px-3 py-2 border border-[#E5E5E0] focus:outline-none focus:border-[#111111]"
             />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <input
+              placeholder="Job Title (e.g. Dispatch Lead)"
+              value={form.staff_title}
+              onChange={(e) => setForm({ ...form, staff_title: e.target.value })}
+              className="px-3 py-2 border border-[#E5E5E0]"
+            />
+            <input
+              placeholder="Department (e.g. Fulfillment)"
+              value={form.department}
+              onChange={(e) => setForm({ ...form, department: e.target.value })}
+              className="px-3 py-2 border border-[#E5E5E0]"
+            />
             <select
               value={form.role}
               onChange={(e) => setForm({ ...form, role: e.target.value })}
@@ -262,8 +334,8 @@ export function AdminUsers() {
             </select>
           </div>
           {form.role === 'staff' && (
-            <div className="flex flex-wrap gap-5 pt-1">
-              {PERMISSION_KEYS.map((perm) => (
+            <div className="flex flex-wrap gap-4 pt-1">
+              {STAFF_PERMISSION_DEFS.map((perm) => (
                 <label key={perm.key} className="inline-flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"
@@ -293,9 +365,10 @@ export function AdminUsers() {
             </button>
             <button
               type="submit"
-              className="px-5 py-2 bg-[#111111] text-white uppercase tracking-[0.12em] cursor-pointer"
+              disabled={savingId === 'inviting'}
+              className="px-5 py-2 bg-[#111111] text-white uppercase tracking-[0.12em] cursor-pointer disabled:opacity-50"
             >
-              Save User
+              {savingId === 'inviting' ? 'Provisioning...' : 'Save / Invite'}
             </button>
           </div>
         </form>
@@ -335,14 +408,21 @@ export function AdminUsers() {
         <table className="w-full text-left text-xs">
           <thead>
             <tr className="border-b border-[#E5E5E0] font-mono text-[10px] uppercase tracking-[0.12em] text-[#6B6B6B]">
-              <th className="py-3.5 px-5">User</th>
-              <th className="py-3.5 px-4">Role</th>
-              <th className="py-3.5 px-5">Granular Staff Permissions</th>
+              <th className="py-3.5 px-5">User &amp; Activity</th>
+              <th className="py-3.5 px-4">Role / Status</th>
+              <th className="py-3.5 px-5">Granular Staff Permissions &amp; Tasks</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[#E5E5E0]">
             {filteredUsers.map((u) => {
               const isSaving = savingId === u.id;
+              const isSuspended = u.is_active === false;
+              const userActionsCount = activityLogs.filter(
+                (l) => l.actor_id === u.id || l.actor === u.full_name
+              ).length;
+              const userDoneTasks = staffTasks.filter(
+                (t) => t.assigned_to === u.id && t.status === 'done'
+              ).length;
               return (
                 <tr key={u.id} className="hover:bg-[#F9F8F6]/60">
                   <td className="py-4 px-5">
@@ -353,23 +433,50 @@ export function AdminUsers() {
                           (You)
                         </span>
                       )}
+                      {isSuspended && (
+                        <span className="font-mono text-[9px] uppercase px-1.5 py-0.5 bg-red-50 border border-red-200 text-red-700 ml-1">
+                          Suspended
+                        </span>
+                      )}
                     </p>
                     <p className="text-[#6B6B6B]">{u.email}</p>
-                    {u.phone && (
-                      <p className="font-mono text-[11px] text-[#6B6B6B]">{u.phone}</p>
+                    {(u.staff_title || u.department) && (
+                      <p className="font-mono text-[10px] text-[#6B6B6B]">
+                        {[u.staff_title, u.department].filter(Boolean).join(' · ')}
+                      </p>
+                    )}
+                    {u.role !== 'customer' && (
+                      <p className="font-mono text-[10px] text-[#2D4A3E] mt-1">
+                        {userActionsCount} actions logged · {userDoneTasks} tasks done
+                      </p>
                     )}
                   </td>
-                  <td className="py-4 px-4">
+                  <td className="py-4 px-4 space-y-2">
                     <select
                       disabled={isSaving}
                       value={u.role}
                       onChange={(e) => handleRoleChange(u, e.target.value)}
-                      className="px-2.5 py-1.5 border border-[#E5E5E0] bg-white font-mono text-[11px] uppercase focus:outline-none focus:border-[#111111] disabled:opacity-50"
+                      className="px-2.5 py-1.5 border border-[#E5E5E0] bg-white font-mono text-[11px] uppercase focus:outline-none focus:border-[#111111] disabled:opacity-50 block"
                     >
                       <option value="customer">customer</option>
                       <option value="staff">staff</option>
                       <option value="admin">admin</option>
                     </select>
+                    {u.role !== 'customer' && u.id !== currentUser?.id && (
+                      <button
+                        type="button"
+                        disabled={isSaving}
+                        onClick={() => handleToggleActive(u)}
+                        className={`inline-flex items-center gap-1 px-2 py-1 border font-mono text-[10px] uppercase cursor-pointer ${
+                          isSuspended
+                            ? 'border-[#2D4A3E] text-[#2D4A3E] bg-[#2D4A3E]/5'
+                            : 'border-[#E5E5E0] text-[#6B6B6B] hover:border-red-500 hover:text-red-700'
+                        }`}
+                      >
+                        <Power className="w-3 h-3" />
+                        {isSuspended ? 'Reactivate' : 'Suspend'}
+                      </button>
+                    )}
                   </td>
                   <td className="py-4 px-5">
                     {u.role === 'admin' ? (
@@ -379,29 +486,39 @@ export function AdminUsers() {
                     ) : u.role === 'customer' ? (
                       <span className="text-[#6B6B6B]">Standard Storefront Account</span>
                     ) : (
-                      <div className="flex flex-wrap gap-3">
-                        {PERMISSION_KEYS.map((perm) => {
-                          const enabled = Boolean(u.permissions?.[perm.key]);
-                          return (
-                            <label
-                              key={perm.key}
-                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 border cursor-pointer transition-colors ${
-                                enabled
-                                  ? 'border-[#111111] bg-[#111111] text-white'
-                                  : 'border-[#E5E5E0] bg-[#F9F8F6] text-[#6B6B6B]'
-                              } ${isSaving ? 'opacity-50 pointer-events-none' : ''}`}
-                            >
-                              <input
-                                type="checkbox"
-                                disabled={isSaving}
-                                checked={enabled}
-                                onChange={() => handlePermissionToggle(u, perm.key)}
-                                className="sr-only"
-                              />
-                              <span className="font-mono text-[11px]">{perm.label}</span>
-                            </label>
-                          );
-                        })}
+                      <div className="space-y-2">
+                        <div className="flex flex-wrap gap-2">
+                          {STAFF_PERMISSION_DEFS.map((perm) => {
+                            const enabled = Boolean(u.permissions?.[perm.key]);
+                            return (
+                              <label
+                                key={perm.key}
+                                title={perm.desc}
+                                className={`inline-flex items-center gap-1.5 px-2.5 py-1 border cursor-pointer transition-colors ${
+                                  enabled
+                                    ? 'border-[#111111] bg-[#111111] text-white'
+                                    : 'border-[#E5E5E0] bg-[#F9F8F6] text-[#6B6B6B]'
+                                } ${isSaving ? 'opacity-50 pointer-events-none' : ''}`}
+                              >
+                                <input
+                                  type="checkbox"
+                                  disabled={isSaving}
+                                  checked={enabled}
+                                  onChange={() => handlePermissionToggle(u, perm.key)}
+                                  className="sr-only"
+                                />
+                                <span className="font-mono text-[10px]">{perm.label}</span>
+                              </label>
+                            );
+                          })}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setTaskModalUser(u)}
+                          className="inline-flex items-center gap-1 font-mono text-[10px] uppercase text-[#2D4A3E] hover:underline cursor-pointer"
+                        >
+                          <CheckSquare className="w-3 h-3" /> Assign Task
+                        </button>
                       </div>
                     )}
                   </td>
@@ -420,6 +537,74 @@ export function AdminUsers() {
           </tbody>
         </table>
       </div>
+
+      {/* Assign Task to Staff Modal */}
+      {taskModalUser && (
+        <div
+          className="fixed inset-0 z-50 bg-[#111111]/45 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setTaskModalUser(null)}
+        >
+          <form
+            onSubmit={handleAssignTask}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md bg-white border border-[#E5E5E0] p-6 space-y-4 text-xs"
+          >
+            <div className="border-b border-[#E5E5E0] pb-3">
+              <p className="font-mono text-[10px] uppercase text-[#6B6B6B]">Assign Staff Task</p>
+              <h2 className="text-base font-semibold">
+                To: {taskModalUser.full_name || taskModalUser.email}
+              </h2>
+            </div>
+            <input
+              required
+              placeholder="Task Title (e.g. Pack priority orders before 4pm)"
+              value={taskForm.title}
+              onChange={(e) => setTaskForm({ ...taskForm, title: e.target.value })}
+              className="w-full px-3 py-2 border border-[#E5E5E0]"
+            />
+            <textarea
+              rows={2}
+              placeholder="Instructions or checklist details..."
+              value={taskForm.description}
+              onChange={(e) => setTaskForm({ ...taskForm, description: e.target.value })}
+              className="w-full px-3 py-2 border border-[#E5E5E0]"
+            />
+            <div className="grid grid-cols-2 gap-3">
+              <select
+                value={taskForm.priority}
+                onChange={(e) => setTaskForm({ ...taskForm, priority: e.target.value })}
+                className="px-3 py-2 border border-[#E5E5E0] bg-white font-mono"
+              >
+                <option value="low">Low Priority</option>
+                <option value="normal">Normal Priority</option>
+                <option value="high">High Priority</option>
+                <option value="urgent">Urgent</option>
+              </select>
+              <input
+                placeholder="Ref (Order # / SKU)"
+                value={taskForm.related_ref}
+                onChange={(e) => setTaskForm({ ...taskForm, related_ref: e.target.value })}
+                className="px-3 py-2 font-mono border border-[#E5E5E0]"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setTaskModalUser(null)}
+                className="px-4 py-2 border border-[#E5E5E0] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-2 bg-[#111111] text-white font-mono uppercase cursor-pointer"
+              >
+                Send Task
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

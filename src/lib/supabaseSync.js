@@ -24,6 +24,8 @@ export async function fetchAllFromSupabase() {
       { data: orderItems },
       { data: profiles },
       { data: activityLogs },
+      { data: staffTasks },
+      { data: supportTickets },
     ] = await Promise.all([
       supabase.from('categories').select('*').order('sort_order', { ascending: true }),
       supabase.from('brands').select('*').order('created_at', { ascending: false }),
@@ -36,6 +38,8 @@ export async function fetchAllFromSupabase() {
       supabase.from('order_items').select('*'),
       supabase.from('profiles').select('*').order('created_at', { ascending: false }),
       supabase.from('activity_logs').select('*').order('created_at', { ascending: false }).limit(100),
+      supabase.from('staff_tasks').select('*').order('created_at', { ascending: false }).then((r) => r, () => ({ data: null })),
+      supabase.from('support_tickets').select('*').order('created_at', { ascending: false }).then((r) => r, () => ({ data: null })),
     ]);
 
     const itemsByOrder = {};
@@ -66,6 +70,8 @@ export async function fetchAllFromSupabase() {
             role: l.actor_role,
           }))
         : [],
+      staffTasks: Array.isArray(staffTasks) ? staffTasks : null,
+      supportTickets: Array.isArray(supportTickets) ? supportTickets : null,
     };
   } catch {
     return null;
@@ -86,16 +92,21 @@ export async function fetchProfilesFromSupabase() {
   return { ok: true, data: data || [] };
 }
 
-export async function syncUserRoleAndPermissions(userId, role, permissions) {
+export async function syncUserRoleAndPermissions(userId, role, permissions, metaPatch = {}) {
   if (!isSupabaseConfigured || !supabase) {
     return { ok: true, localOnly: true };
   }
   if (!isUuid(userId)) {
     return { ok: false, error: 'Cannot update role: user is not a registered Supabase profile.' };
   }
+  const updateBody = { role, permissions };
+  if ('staff_title' in metaPatch) updateBody.staff_title = metaPatch.staff_title;
+  if ('department' in metaPatch) updateBody.department = metaPatch.department;
+  if ('is_active' in metaPatch) updateBody.is_active = Boolean(metaPatch.is_active);
+
   const { data, error } = await supabase
     .from('profiles')
-    .update({ role, permissions })
+    .update(updateBody)
     .eq('id', userId)
     .select()
     .maybeSingle();
@@ -246,6 +257,44 @@ export async function syncOrderStatus(orderId, orderNumber, status) {
   }
 }
 
+export async function syncOrderDispatch(orderId, orderNumber, patch) {
+  if (!isSupabaseConfigured || !supabase) return { ok: true, localOnly: true };
+  const query = isUuid(orderId)
+    ? supabase.from('orders').update(patch).eq('id', orderId)
+    : orderNumber
+    ? supabase.from('orders').update(patch).eq('order_number', orderNumber)
+    : null;
+  if (!query) return { ok: false, error: 'Invalid order identifier.' };
+  const { error } = await query;
+  if (error) return { ok: false, error: error.message };
+  return { ok: true };
+}
+
+export async function inviteStaffViaApi(payload) {
+  if (!isSupabaseConfigured || !supabase) {
+    return { ok: false, error: 'Supabase Auth is not configured.' };
+  }
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  if (!session?.access_token) {
+    return { ok: false, error: 'Active Admin session required.' };
+  }
+  const resp = await fetch('/api/admin/invite-staff', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${session.access_token}`,
+    },
+    body: JSON.stringify(payload),
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    return { ok: false, error: data.error || 'Failed to invite staff member.' };
+  }
+  return { ok: true, profile: data.profile };
+}
+
 export async function syncStoreSettings(patch) {
   if (!isSupabaseConfigured || !supabase) return;
   await supabase.from('store_settings').update(patch).eq('id', 1);
@@ -269,12 +318,16 @@ export async function syncSimpleDelete(table, id) {
 
 export async function syncActivityLog(log) {
   if (!isSupabaseConfigured || !supabase) return;
-  await supabase.from('activity_logs').insert({
+  const payload = {
     actor_name: log.actor || 'System',
     actor_role: log.role || 'admin',
     action: log.action,
     entity: log.entity,
     message: log.message,
     unread: true,
-  });
+  };
+  if (isUuid(log.actor_id)) {
+    payload.actor_id = log.actor_id;
+  }
+  await supabase.from('activity_logs').insert(payload);
 }

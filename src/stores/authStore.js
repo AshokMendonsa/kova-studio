@@ -2,15 +2,18 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { syncProfileDetails } from '../lib/supabaseSync';
-import { useStoreData } from './storeData';
+import { useStoreData, setStoreActor } from './storeData';
 import { useUserPrefsStore } from './userPrefsStore';
 import { INITIAL_USERS } from '../data/products';
 
 const DEFAULT_PERMS = {
   can_manage_orders: false,
+  can_manage_shipments: false,
   can_manage_inventory: false,
   can_view_customers: false,
+  can_handle_support: false,
   can_manage_coupons: false,
+  can_view_reports: false,
 };
 
 let authListenerBound = false;
@@ -120,6 +123,7 @@ export const useAuthStore = create(
           supabase.auth.onAuthStateChange(async (event, session) => {
             if (event === 'SIGNED_OUT') {
               purgeClientSessionStorage();
+              setStoreActor(null);
               useStoreData.getState().clearPrivateDataOnLogout();
               useUserPrefsStore.getState().resetOnSignOut();
               set({
@@ -141,6 +145,7 @@ export const useAuthStore = create(
               (event === 'SIGNED_IN' || event === 'USER_UPDATED' || event === 'PASSWORD_RECOVERY')
             ) {
               const profile = await fetchProfileForSession(session.user);
+              setStoreActor(profile);
               set((state) => ({
                 user: profile,
                 authError: null,
@@ -192,6 +197,7 @@ export const useAuthStore = create(
         }
 
         const profile = await fetchProfileForSession(session.user);
+        setStoreActor(profile);
         useUserPrefsStore.getState().hydrateFromSessionUser(session.user);
         set({
           user: profile,
@@ -230,6 +236,7 @@ export const useAuthStore = create(
             return { ok: false, error: parsed.message };
           }
           const userObj = await fetchProfileForSession(data.user);
+          setStoreActor(userObj);
           useUserPrefsStore.getState().hydrateFromSessionUser(data.user);
           set({
             user: userObj,
@@ -243,6 +250,7 @@ export const useAuthStore = create(
 
         const found = INITIAL_USERS.find((u) => u.email.toLowerCase() === cleanEmail);
         if (found) {
+          setStoreActor(found);
           set({ user: found, loading: false });
           return { ok: true, user: found };
         }
@@ -401,6 +409,7 @@ export const useAuthStore = create(
           }
         } finally {
           purgeClientSessionStorage();
+          setStoreActor(null);
           useStoreData.getState().clearPrivateDataOnLogout();
           useUserPrefsStore.getState().resetOnSignOut();
           set({
@@ -417,6 +426,7 @@ export const useAuthStore = create(
 
       switchDemoAccount: (userProfile) => {
         if (isSupabaseConfigured) return;
+        setStoreActor(userProfile);
         set({ user: userProfile, authError: null, authMessage: null });
       },
 
@@ -483,13 +493,16 @@ export const useAuthStore = create(
         if (!current) return;
         const updated = usersList.find((u) => u.id === current.id || u.email === current.email);
         if (updated) {
-          set({
-            user: {
-              ...current,
-              role: updated.role,
-              permissions: updated.permissions,
-            },
-          });
+          const nextUser = {
+            ...current,
+            role: updated.role,
+            staff_title: updated.staff_title ?? current.staff_title,
+            department: updated.department ?? current.department,
+            is_active: updated.is_active ?? current.is_active,
+            permissions: updated.permissions,
+          };
+          setStoreActor(nextUser);
+          set({ user: nextUser });
         }
       },
     }),

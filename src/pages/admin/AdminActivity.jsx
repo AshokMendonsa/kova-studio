@@ -6,11 +6,15 @@ export function AdminActivity() {
   const activityLogs = useStoreData((s) => s.activityLogs) || [];
   const markAllLogsRead = useStoreData((s) => s.markAllLogsRead);
   const [entityFilter, setEntityFilter] = useState('all');
+  const [actorFilter, setActorFilter] = useState('all');
 
-  const filtered =
-    entityFilter === 'all'
-      ? activityLogs
-      : activityLogs.filter((l) => l.entity === entityFilter);
+  const actors = Array.from(new Set(activityLogs.map((l) => l.actor).filter(Boolean)));
+
+  const filtered = activityLogs.filter((l) => {
+    const entOk = entityFilter === 'all' || l.entity === entityFilter;
+    const actOk = actorFilter === 'all' || l.actor === actorFilter;
+    return entOk && actOk;
+  });
 
   const unreadCount = activityLogs.filter((l) => l.unread).length;
 
@@ -34,9 +38,17 @@ export function AdminActivity() {
         </button>
       </div>
 
-      <div className="flex flex-wrap gap-2">
-        {['all', 'orders', 'products', 'categories', 'dealers', 'profiles', 'store_settings'].map(
-          (ent) => (
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-2">
+          {[
+            'all',
+            'orders',
+            'products',
+            'staff_tasks',
+            'support_tickets',
+            'profiles',
+            'store_settings',
+          ].map((ent) => (
             <button
               key={ent}
               type="button"
@@ -47,10 +59,23 @@ export function AdminActivity() {
                   : 'bg-white border-[#E5E5E0] text-[#6B6B6B]'
               }`}
             >
-              {ent}
+              {ent.replace('_', ' ')}
             </button>
-          )
-        )}
+          ))}
+        </div>
+
+        <select
+          value={actorFilter}
+          onChange={(e) => setActorFilter(e.target.value)}
+          className="px-3 py-1.5 bg-white border border-[#E5E5E0] font-mono text-xs"
+        >
+          <option value="all">All Staff / Actors</option>
+          {actors.map((a) => (
+            <option key={a} value={a}>
+              {a}
+            </option>
+          ))}
+        </select>
       </div>
 
       <div className="bg-white border border-[#E5E5E0] divide-y divide-[#E5E5E0]">

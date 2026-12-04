@@ -33,14 +33,25 @@ create table if not exists public.profiles (
   role text not null default 'customer' check (role in ('customer', 'staff', 'admin')),
   permissions jsonb not null default '{
     "can_manage_orders": false,
+    "can_manage_shipments": false,
     "can_manage_inventory": false,
     "can_view_customers": false,
-    "can_manage_coupons": false
+    "can_handle_support": false,
+    "can_manage_coupons": false,
+    "can_view_reports": false
   }'::jsonb,
+  staff_title text default '',
+  department text default '',
+  is_active boolean not null default true,
   addresses jsonb not null default '[]'::jsonb,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+-- Idempotent Phase 3 column migrations for existing databases
+alter table public.profiles add column if not exists staff_title text default '';
+alter table public.profiles add column if not exists department text default '';
+alter table public.profiles add column if not exists is_active boolean not null default true;
 
 -- 2.2 Brands
 create table if not exists public.brands (
@@ -143,6 +154,13 @@ create table if not exists public.orders (
   shipping_address jsonb not null,
   status text not null default 'Pending'
     check (status in ('Pending', 'Confirmed', 'Processing', 'Shipped', 'Delivered', 'Cancelled')),
+  courier_name text default '',
+  tracking_number text default '',
+  dispatch_status text not null default 'unfulfilled'
+    check (dispatch_status in ('unfulfilled', 'packed', 'in_transit', 'out_for_delivery', 'delivered', 'returned')),
+  shipped_at timestamptz,
+  delivered_at timestamptz,
+  delivery_notes text default '',
   payment_method text not null default 'razorpay'
     check (payment_method in ('razorpay', 'stripe', 'upi', 'card', 'netbanking', 'wallet', 'emi', 'cod')),
   payment_status text not null default 'paid'
@@ -258,6 +276,56 @@ create index if not exists idx_orders_created_at on public.orders(created_at des
 create index if not exists idx_order_items_order_id on public.order_items(order_id);
 create index if not exists idx_activity_logs_created_at on public.activity_logs(created_at desc);
 
+-- Idempotent Phase 3 order delivery column additions
+alter table public.orders add column if not exists courier_name text default '';
+alter table public.orders add column if not exists tracking_number text default '';
+alter table public.orders add column if not exists dispatch_status text not null default 'unfulfilled';
+alter table public.orders add column if not exists shipped_at timestamptz;
+alter table public.orders add column if not exists delivered_at timestamptz;
+alter table public.orders add column if not exists delivery_notes text default '';
+
+-- 2.12 Staff Assigned Tasks (Admin assigns -> Staff updates status)
+create table if not exists public.staff_tasks (
+  id uuid primary key default gen_random_uuid(),
+  title text not null,
+  description text default '',
+  assigned_to uuid references public.profiles(id) on delete cascade,
+  assigned_by uuid references public.profiles(id) on delete set null,
+  priority text not null default 'normal' check (priority in ('low', 'normal', 'high', 'urgent')),
+  status text not null default 'todo' check (status in ('todo', 'in_progress', 'done')),
+  related_entity text default 'general',
+  related_ref text default '',
+  due_date timestamptz,
+  completed_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+-- 2.13 Customer Support Tickets
+create table if not exists public.support_tickets (
+  id uuid primary key default gen_random_uuid(),
+  ticket_number text unique not null,
+  order_id uuid references public.orders(id) on delete set null,
+  customer_id uuid references public.profiles(id) on delete set null,
+  customer_name text not null,
+  customer_email text not null,
+  subject text not null,
+  message text not null,
+  status text not null default 'open' check (status in ('open', 'in_progress', 'resolved', 'closed')),
+  priority text not null default 'normal' check (priority in ('low', 'normal', 'high')),
+  assigned_to uuid references public.profiles(id) on delete set null,
+  staff_notes text default '',
+  resolution_reply text default '',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_staff_tasks_assigned_to on public.staff_tasks(assigned_to);
+create index if not exists idx_staff_tasks_status on public.staff_tasks(status);
+create index if not exists idx_support_tickets_status on public.support_tickets(status);
+create index if not exists idx_support_tickets_customer on public.support_tickets(customer_id);
+create index if not exists idx_activity_logs_actor_id on public.activity_logs(actor_id);
+
 -- -----------------------------------------------------------------------------
 -- SECTION 4: FUNCTIONS & TRIGGERS
 -- -----------------------------------------------------------------------------
@@ -303,6 +371,14 @@ drop trigger if exists trg_store_settings_updated_at on public.store_settings;
 create trigger trg_store_settings_updated_at before update on public.store_settings
 for each row execute function public.handle_updated_at();
 
+drop trigger if exists trg_staff_tasks_updated_at on public.staff_tasks;
+create trigger trg_staff_tasks_updated_at before update on public.staff_tasks
+for each row execute function public.handle_updated_at();
+
+drop trigger if exists trg_support_tickets_updated_at on public.support_tickets;
+create trigger trg_support_tickets_updated_at before update on public.support_tickets
+for each row execute function public.handle_updated_at();
+
 create or replace function public.handle_new_user()
 returns trigger
 language plpgsql
@@ -334,7 +410,21 @@ security definer set search_path = public
 as $$
   select exists (
     select 1 from public.profiles
-    where id = auth.uid() and role = 'admin'
+    where id = auth.uid() and role = 'admin' and coalesce(is_active, true) = true
+  );
+$$;
+
+create or replace function public.is_active_staff()
+returns boolean
+language sql
+stable
+security definer set search_path = public
+as $$
+  select exists (
+    select 1 from public.profiles
+    where id = auth.uid()
+      and role in ('staff', 'admin')
+      and coalesce(is_active, true) = true
   );
 $$;
 
@@ -347,6 +437,7 @@ as $$
   select exists (
     select 1 from public.profiles
     where id = auth.uid()
+      and coalesce(is_active, true) = true
       and (
         role = 'admin'
         or (role = 'staff' and coalesce((permissions->>perm)::boolean, false) = true)
@@ -376,6 +467,8 @@ alter table public.coupons enable row level security;
 alter table public.banners enable row level security;
 alter table public.store_settings enable row level security;
 alter table public.activity_logs enable row level security;
+alter table public.staff_tasks enable row level security;
+alter table public.support_tickets enable row level security;
 
 -- PROFILES
 drop policy if exists "Users view own profile" on public.profiles;
@@ -426,11 +519,19 @@ create policy "Staff inventory update products" on public.products for update us
 
 drop policy if exists "Public read product variants" on public.product_variants;
 create policy "Public read product variants" on public.product_variants for select using (true);
+drop policy if exists "Staff manage product variants" on public.product_variants;
+create policy "Staff manage product variants" on public.product_variants for insert with check (public.is_staff_with('can_manage_inventory'));
+drop policy if exists "Staff update product variants" on public.product_variants;
+create policy "Staff update product variants" on public.product_variants for update using (public.is_staff_with('can_manage_inventory')) with check (public.is_staff_with('can_manage_inventory'));
 drop policy if exists "Admin manage product variants" on public.product_variants;
 create policy "Admin manage product variants" on public.product_variants for all using (public.is_admin()) with check (public.is_admin());
 
 drop policy if exists "Public read product images" on public.product_images;
 create policy "Public read product images" on public.product_images for select using (true);
+drop policy if exists "Staff insert product images" on public.product_images;
+create policy "Staff insert product images" on public.product_images for insert with check (public.is_staff_with('can_manage_inventory'));
+drop policy if exists "Staff update product images" on public.product_images;
+create policy "Staff update product images" on public.product_images for update using (public.is_staff_with('can_manage_inventory')) with check (public.is_staff_with('can_manage_inventory'));
 drop policy if exists "Admin manage product images" on public.product_images;
 create policy "Admin manage product images" on public.product_images for all using (public.is_admin()) with check (public.is_admin());
 
@@ -440,9 +541,9 @@ create policy "Customers view own orders" on public.orders for select using (aut
 drop policy if exists "Customers create own orders" on public.orders;
 create policy "Customers create own orders" on public.orders for insert with check (auth.uid() = user_id or user_id is null);
 drop policy if exists "Staff read orders" on public.orders;
-create policy "Staff read orders" on public.orders for select using (public.is_staff_with('can_manage_orders'));
+create policy "Staff read orders" on public.orders for select using (public.is_staff_with('can_manage_orders') or public.is_staff_with('can_manage_shipments'));
 drop policy if exists "Staff update orders" on public.orders;
-create policy "Staff update orders" on public.orders for update using (public.is_staff_with('can_manage_orders')) with check (public.is_staff_with('can_manage_orders'));
+create policy "Staff update orders" on public.orders for update using (public.is_staff_with('can_manage_orders') or public.is_staff_with('can_manage_shipments')) with check (public.is_staff_with('can_manage_orders') or public.is_staff_with('can_manage_shipments'));
 drop policy if exists "Admin manage orders" on public.orders;
 create policy "Admin manage orders" on public.orders for all using (public.is_admin()) with check (public.is_admin());
 
@@ -472,6 +573,41 @@ create policy "Admin update store settings" on public.store_settings for all usi
 
 drop policy if exists "Admin manage activity logs" on public.activity_logs;
 create policy "Admin manage activity logs" on public.activity_logs for all using (public.is_admin()) with check (public.is_admin());
+drop policy if exists "Staff insert own activity logs" on public.activity_logs;
+create policy "Staff insert own activity logs" on public.activity_logs for insert
+  with check (public.is_active_staff() and actor_id = auth.uid());
+drop policy if exists "Staff view own activity logs" on public.activity_logs;
+create policy "Staff view own activity logs" on public.activity_logs for select
+  using (public.is_active_staff() and actor_id = auth.uid());
+
+-- STAFF TASKS & SUPPORT TICKETS
+drop policy if exists "Admin manage staff tasks" on public.staff_tasks;
+create policy "Admin manage staff tasks" on public.staff_tasks for all
+  using (public.is_admin()) with check (public.is_admin());
+drop policy if exists "Staff view own assigned tasks" on public.staff_tasks;
+create policy "Staff view own assigned tasks" on public.staff_tasks for select
+  using (public.is_active_staff() and assigned_to = auth.uid());
+drop policy if exists "Staff update own assigned tasks" on public.staff_tasks;
+create policy "Staff update own assigned tasks" on public.staff_tasks for update
+  using (public.is_active_staff() and assigned_to = auth.uid())
+  with check (public.is_active_staff() and assigned_to = auth.uid());
+
+drop policy if exists "Customers view own support tickets" on public.support_tickets;
+create policy "Customers view own support tickets" on public.support_tickets for select
+  using (auth.uid() = customer_id);
+drop policy if exists "Customers create own support tickets" on public.support_tickets;
+create policy "Customers create own support tickets" on public.support_tickets for insert
+  with check (auth.uid() = customer_id or customer_id is null);
+drop policy if exists "Staff read support tickets" on public.support_tickets;
+create policy "Staff read support tickets" on public.support_tickets for select
+  using (public.is_staff_with('can_handle_support') or public.is_staff_with('can_view_customers'));
+drop policy if exists "Staff update support tickets" on public.support_tickets;
+create policy "Staff update support tickets" on public.support_tickets for update
+  using (public.is_staff_with('can_handle_support') or public.is_staff_with('can_view_customers'))
+  with check (public.is_staff_with('can_handle_support') or public.is_staff_with('can_view_customers'));
+drop policy if exists "Admin manage support tickets" on public.support_tickets;
+create policy "Admin manage support tickets" on public.support_tickets for all
+  using (public.is_admin()) with check (public.is_admin());
 
 -- -----------------------------------------------------------------------------
 -- SECTION 6: SUPABASE STORAGE BUCKET & POLICIES

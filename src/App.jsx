@@ -24,10 +24,15 @@ const AdminActivity = lazy(() => import('./pages/admin/AdminActivity'));
 const AdminSettings = lazy(() => import('./pages/admin/AdminSettings'));
 
 const StaffLayout = lazy(() => import('./pages/staff/StaffLayout'));
+const StaffLoginPage = lazy(() => import('./pages/staff/StaffLoginPage'));
+const StaffDashboard = lazy(() => import('./pages/staff/StaffDashboard'));
 const StaffOrders = lazy(() => import('./pages/staff/StaffOrders'));
 const StaffInventory = lazy(() => import('./pages/staff/StaffInventory'));
 const StaffCustomers = lazy(() => import('./pages/staff/StaffCustomers'));
 const StaffCoupons = lazy(() => import('./pages/staff/StaffCoupons'));
+const StaffTasks = lazy(() => import('./pages/staff/StaffTasks'));
+const StaffReports = lazy(() => import('./pages/staff/StaffReports'));
+const StaffProfile = lazy(() => import('./pages/staff/StaffProfile'));
 
 function RouteLoader() {
   return (
@@ -85,6 +90,9 @@ export function App() {
             <Route path="settings" element={<AdminSettings />} />
           </Route>
 
+          {/* Staff Panel Login */}
+          <Route path="/staff/login" element={<StaffLoginPage />} />
+
           {/* Staff Panel (Staff & Admin roles + granular permissions) */}
           <Route
             path="/staff"
@@ -94,7 +102,18 @@ export function App() {
               </ProtectedRoute>
             }
           >
-            <Route index element={<StaffOrders />} />
+            <Route index element={<StaffDashboard />} />
+            <Route
+              path="orders"
+              element={
+                <ProtectedRoute
+                  allowedRoles={['staff', 'admin']}
+                  requiredPermission={['can_manage_orders', 'can_manage_shipments']}
+                >
+                  <StaffOrders />
+                </ProtectedRoute>
+              }
+            />
             <Route
               path="inventory"
               element={
@@ -111,7 +130,7 @@ export function App() {
               element={
                 <ProtectedRoute
                   allowedRoles={['staff', 'admin']}
-                  requiredPermission="can_view_customers"
+                  requiredPermission={['can_view_customers', 'can_handle_support']}
                 >
                   <StaffCustomers />
                 </ProtectedRoute>
@@ -128,6 +147,9 @@ export function App() {
                 </ProtectedRoute>
               }
             />
+            <Route path="tasks" element={<StaffTasks />} />
+            <Route path="activity" element={<StaffReports />} />
+            <Route path="profile" element={<StaffProfile />} />
           </Route>
 
           {/* Fallback */}

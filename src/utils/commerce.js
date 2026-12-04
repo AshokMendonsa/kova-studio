@@ -34,6 +34,35 @@ export const ORDER_STATUSES = [
   'Cancelled',
 ];
 
+export const DISPATCH_STATUSES = [
+  { id: 'unfulfilled', label: 'Unfulfilled' },
+  { id: 'packed', label: 'Packed' },
+  { id: 'in_transit', label: 'In Transit' },
+  { id: 'out_for_delivery', label: 'Out for Delivery' },
+  { id: 'delivered', label: 'Delivered' },
+  { id: 'returned', label: 'Returned' },
+];
+
+export const STAFF_PERMISSION_DEFS = [
+  { key: 'can_manage_orders', label: 'Orders', desc: 'Confirm, pack & update orders' },
+  { key: 'can_manage_shipments', label: 'Shipments', desc: 'Assign courier AWB & dispatch tracking' },
+  { key: 'can_manage_inventory', label: 'Inventory', desc: 'Update stock levels & SKUs' },
+  { key: 'can_view_customers', label: 'Customers', desc: 'View customer directory & spend' },
+  { key: 'can_handle_support', label: 'Support', desc: 'Manage & resolve support tickets' },
+  { key: 'can_manage_coupons', label: 'Coupons', desc: 'Create & pause promo codes' },
+  { key: 'can_view_reports', label: 'Reports', desc: 'View metrics & export CSV logs' },
+];
+
+export const DEFAULT_STAFF_PERMISSIONS = {
+  can_manage_orders: false,
+  can_manage_shipments: false,
+  can_manage_inventory: false,
+  can_view_customers: false,
+  can_handle_support: false,
+  can_manage_coupons: false,
+  can_view_reports: false,
+};
+
 export function formatINR(amount) {
   const num = Number(amount || 0);
   return new Intl.NumberFormat('en-IN', {

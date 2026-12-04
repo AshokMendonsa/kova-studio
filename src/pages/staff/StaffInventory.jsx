@@ -14,6 +14,7 @@ export function StaffInventory() {
 
   const [query, setQuery] = useState('');
   const [catFilter, setCatFilter] = useState('all');
+  const [stockFilter, setStockFilter] = useState('all'); // 'all' | 'low' | 'out'
   const [page, setPage] = useState(1);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState(null);
@@ -21,6 +22,8 @@ export function StaffInventory() {
   const filtered = products.filter((p) => {
     const catOk = catFilter === 'all' || p.category_slug === catFilter;
     if (!catOk) return false;
+    if (stockFilter === 'low' && Number(p.stock) > 8) return false;
+    if (stockFilter === 'out' && Number(p.stock) > 0) return false;
     if (!query.trim()) return true;
     const q = query.toLowerCase();
     return p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q);
@@ -81,6 +84,27 @@ export function StaffInventory() {
               </option>
             ))}
           </select>
+          <div className="inline-flex border border-[#E5E5E0] bg-white">
+            {[
+              { id: 'all', label: 'All Stock' },
+              { id: 'low', label: 'Low (≤8)' },
+              { id: 'out', label: 'Out (0)' },
+            ].map((sf) => (
+              <button
+                key={sf.id}
+                type="button"
+                onClick={() => {
+                  setStockFilter(sf.id);
+                  setPage(1);
+                }}
+                className={`px-3 py-2 font-mono text-[11px] uppercase cursor-pointer ${
+                  stockFilter === sf.id ? 'bg-[#111111] text-white' : 'text-[#6B6B6B]'
+                }`}
+              >
+                {sf.label}
+              </button>
+            ))}
+          </div>
         </div>
         <span className="font-mono text-xs text-[#6B6B6B]">
           {filtered.length} matching SKUs

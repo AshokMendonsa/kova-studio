@@ -40,14 +40,74 @@ import {
   syncProductDelete,
   syncOrderCreate,
   syncOrderStatus,
+  syncOrderDispatch,
   syncStoreSettings,
   syncUserRoleAndPermissions,
+  inviteStaffViaApi,
   syncSimpleInsert,
   syncSimpleUpdate,
   syncSimpleDelete,
   syncActivityLog,
+  isUuid,
 } from '../lib/supabaseSync';
 import { isSupabaseConfigured } from '../lib/supabase';
+
+let activeStoreActor = null;
+export function setStoreActor(user) {
+  activeStoreActor = user
+    ? { id: user.id || null, name: user.full_name || user.email || 'Staff', role: user.role || 'customer' }
+    : null;
+}
+
+export const INITIAL_STAFF_TASKS = [
+  {
+    id: 'tsk-1',
+    title: 'Pack & dispatch Axis Monitor Shelf (#KOVA-2026-1002)',
+    description: 'Verify oak finish QC seal, attach GST tax invoice copy, and book BlueDart AWB.',
+    assigned_to: 'usr-staff-1',
+    assigned_by: 'usr-admin-1',
+    priority: 'high',
+    status: 'in_progress',
+    related_entity: 'orders',
+    related_ref: 'KOVA-2026-1002',
+    due_date: '2026-12-06T12:00:00Z',
+    completed_at: null,
+    created_at: '2026-12-03T10:15:00Z',
+  },
+  {
+    id: 'tsk-2',
+    title: 'Audit Low-Stock Audio & Tech SKUs',
+    description: 'Review stock <= 8 items and flag replenishment quantities for supplier PO.',
+    assigned_to: 'usr-staff-1',
+    assigned_by: 'usr-admin-1',
+    priority: 'normal',
+    status: 'todo',
+    related_entity: 'inventory',
+    related_ref: 'KV-TCH-108',
+    due_date: '2026-12-07T18:00:00Z',
+    completed_at: null,
+    created_at: '2026-12-04T09:00:00Z',
+  },
+];
+
+export const INITIAL_SUPPORT_TICKETS = [
+  {
+    id: 'tkt-1',
+    ticket_number: 'SUP-2026-401',
+    order_id: 'ord-1002',
+    customer_id: 'usr-cust-2',
+    customer_name: 'Ananya Rao',
+    customer_email: 'ananya.rao@example.com',
+    subject: 'Requesting dispatch tracking & GST copy',
+    message: 'Could you share the courier tracking AWB once the monitor shelf ships?',
+    status: 'in_progress',
+    priority: 'normal',
+    assigned_to: 'usr-staff-1',
+    staff_notes: 'Packed and scheduled for afternoon pickup.',
+    resolution_reply: '',
+    created_at: '2026-12-03T16:10:00Z',
+  },
+];
 
 export const INITIAL_BRANDS = [
   {
@@ -169,11 +229,12 @@ export const INITIAL_ACTIVITY_LOGS = [
   },
 ];
 
-function makeLog({ actor = 'Admin', role = 'admin', action, entity, message }) {
+function makeLog({ actor_id, actor, role, action, entity, message }) {
   return {
     id: `log-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-    actor,
-    role,
+    actor_id: actor_id || activeStoreActor?.id || null,
+    actor: actor || activeStoreActor?.name || 'Admin',
+    role: role || activeStoreActor?.role || 'admin',
     action,
     entity,
     message,
@@ -195,6 +256,8 @@ export const useStoreData = create(
       dealers: INITIAL_DEALERS,
       banners: INITIAL_BANNERS,
       activityLogs: isSupabaseConfigured ? [] : INITIAL_ACTIVITY_LOGS,
+      staffTasks: isSupabaseConfigured ? [] : INITIAL_STAFF_TASKS,
+      supportTickets: isSupabaseConfigured ? [] : INITIAL_SUPPORT_TICKETS,
       products: INITIAL_PRODUCTS,
       coupons: INITIAL_COUPONS,
       orders: isSupabaseConfigured ? [] : INITIAL_ORDERS,
@@ -216,6 +279,8 @@ export const useStoreData = create(
           orders: remote.orders,
           users: remote.users,
           activityLogs: remote.activityLogs,
+          staffTasks: remote.staffTasks ?? state.staffTasks,
+          supportTickets: remote.supportTickets ?? state.supportTickets,
           supabaseHydrated: true,
         }));
       },
@@ -225,6 +290,8 @@ export const useStoreData = create(
           orders: isSupabaseConfigured ? [] : INITIAL_ORDERS,
           users: isSupabaseConfigured ? [] : INITIAL_USERS,
           activityLogs: isSupabaseConfigured ? [] : INITIAL_ACTIVITY_LOGS,
+          staffTasks: isSupabaseConfigured ? [] : INITIAL_STAFF_TASKS,
+          supportTickets: isSupabaseConfigured ? [] : INITIAL_SUPPORT_TICKETS,
           supabaseHydrated: false,
         });
       },
@@ -569,6 +636,33 @@ export const useStoreData = create(
         syncActivityLog(logEntry);
       },
 
+      updateOrderDispatch: async (orderId, dispatchPatch) => {
+        const ord = get().orders.find((o) => o.id === orderId);
+        const cleanPatch = { ...dispatchPatch };
+        if (cleanPatch.dispatch_status === 'in_transit' && !ord?.shipped_at && !cleanPatch.shipped_at) {
+          cleanPatch.shipped_at = new Date().toISOString();
+          if (!cleanPatch.status) cleanPatch.status = 'Shipped';
+        }
+        if (cleanPatch.dispatch_status === 'delivered' && !ord?.delivered_at && !cleanPatch.delivered_at) {
+          cleanPatch.delivered_at = new Date().toISOString();
+          if (!cleanPatch.status) cleanPatch.status = 'Delivered';
+        }
+        const logEntry = makeLog({
+          action: 'SHIPMENT_UPDATED',
+          entity: 'orders',
+          message: `Updated dispatch (${cleanPatch.dispatch_status || ord?.dispatch_status || 'packed'}${
+            cleanPatch.tracking_number ? ` · AWB ${cleanPatch.tracking_number}` : ''
+          }) for ${ord?.order_number || orderId}.`,
+        });
+        set({
+          orders: get().orders.map((o) => (o.id === orderId ? { ...o, ...cleanPatch } : o)),
+          activityLogs: [logEntry, ...(get().activityLogs || [])].slice(0, 100),
+        });
+        const res = await syncOrderDispatch(orderId, ord?.order_number, cleanPatch);
+        syncActivityLog(logEntry);
+        return res;
+      },
+
       // --- USERS & RBAC ---
       createUserOrStaff: (userData) => {
         const newUser = {
@@ -577,40 +671,66 @@ export const useStoreData = create(
           full_name: userData.full_name.trim(),
           phone: userData.phone || '',
           role: userData.role || 'staff',
+          staff_title: userData.staff_title || '',
+          department: userData.department || '',
+          is_active: userData.is_active ?? true,
           permissions: userData.permissions || {
             can_manage_orders: false,
+            can_manage_shipments: false,
             can_manage_inventory: false,
             can_view_customers: false,
+            can_handle_support: false,
             can_manage_coupons: false,
+            can_view_reports: false,
           },
           addresses: [],
           created_at: new Date().toISOString(),
         };
+        const logEntry = makeLog({
+          action: 'USER_PROVISIONED',
+          entity: 'profiles',
+          message: `Created ${newUser.role} account for ${newUser.full_name}.`,
+        });
         set({
           users: [newUser, ...get().users],
-          activityLogs: [
-            makeLog({
-              action: 'USER_PROVISIONED',
-              entity: 'profiles',
-              message: `Created ${newUser.role} account for ${newUser.full_name}.`,
-            }),
-            ...(get().activityLogs || []),
-          ].slice(0, 100),
+          activityLogs: [logEntry, ...(get().activityLogs || [])].slice(0, 100),
         });
         return newUser;
       },
 
-      updateUserRoleAndPermissions: async (userId, role, permissions) => {
+      inviteStaffMember: async (payload) => {
+        if (!isSupabaseConfigured) {
+          const created = get().createUserOrStaff(payload);
+          return { ok: true, profile: created };
+        }
+        const res = await inviteStaffViaApi(payload);
+        if (!res.ok) return res;
+        const logEntry = makeLog({
+          action: 'STAFF_INVITED',
+          entity: 'profiles',
+          message: `Invited staff user ${payload.email} (${payload.role || 'staff'}).`,
+        });
+        if (res.profile) {
+          set((state) => ({
+            users: [res.profile, ...state.users.filter((u) => u.id !== res.profile.id)],
+            activityLogs: [logEntry, ...(state.activityLogs || [])].slice(0, 100),
+          }));
+        }
+        syncActivityLog(logEntry);
+        return res;
+      },
+
+      updateUserRoleAndPermissions: async (userId, role, permissions, metaPatch = {}) => {
         const prevUsers = get().users;
         const target = prevUsers.find((u) => u.id === userId);
         // Optimistic UI update
         set({
           users: prevUsers.map((u) =>
-            u.id === userId ? { ...u, role, permissions } : u
+            u.id === userId ? { ...u, role, permissions, ...metaPatch } : u
           ),
         });
 
-        const res = await syncUserRoleAndPermissions(userId, role, permissions);
+        const res = await syncUserRoleAndPermissions(userId, role, permissions, metaPatch);
         if (!res.ok) {
           // Revert optimistic change if Supabase rejected (e.g. RLS)
           set({ users: prevUsers });
@@ -620,7 +740,9 @@ export const useStoreData = create(
         const logEntry = makeLog({
           action: 'RBAC_UPDATED',
           entity: 'profiles',
-          message: `Updated RBAC role (${role}) for ${target?.full_name || target?.email || userId}.`,
+          message: `Updated RBAC role (${role}${
+            'is_active' in metaPatch ? (metaPatch.is_active ? ', Active' : ', Suspended') : ''
+          }) for ${target?.full_name || target?.email || userId}.`,
         });
         set((state) => ({
           users: res.data
@@ -630,6 +752,150 @@ export const useStoreData = create(
         }));
         syncActivityLog(logEntry);
         return { ok: true, data: res.data };
+      },
+
+      // --- STAFF TASKS ---
+      addStaffTask: async (taskData) => {
+        const localTask = {
+          id: `tsk-${Date.now()}`,
+          title: taskData.title.trim(),
+          description: (taskData.description || '').trim(),
+          assigned_to: taskData.assigned_to || null,
+          assigned_by: activeStoreActor?.id || null,
+          priority: taskData.priority || 'normal',
+          status: 'todo',
+          related_entity: taskData.related_entity || 'general',
+          related_ref: taskData.related_ref || '',
+          due_date: taskData.due_date || null,
+          completed_at: null,
+          created_at: new Date().toISOString(),
+        };
+        const logEntry = makeLog({
+          action: 'TASK_ASSIGNED',
+          entity: 'staff_tasks',
+          message: `Assigned task "${localTask.title}".`,
+        });
+        set((state) => ({
+          staffTasks: [localTask, ...(state.staffTasks || [])],
+          activityLogs: [logEntry, ...(state.activityLogs || [])].slice(0, 100),
+        }));
+        const remote = await syncSimpleInsert('staff_tasks', {
+          title: localTask.title,
+          description: localTask.description,
+          assigned_to: isUuid(localTask.assigned_to) ? localTask.assigned_to : null,
+          assigned_by: isUuid(localTask.assigned_by) ? localTask.assigned_by : null,
+          priority: localTask.priority,
+          status: localTask.status,
+          related_entity: localTask.related_entity,
+          related_ref: localTask.related_ref,
+          due_date: localTask.due_date,
+        });
+        if (remote) {
+          set((state) => ({
+            staffTasks: state.staffTasks.map((t) => (t.id === localTask.id ? remote : t)),
+          }));
+        }
+        syncActivityLog(logEntry);
+        return remote || localTask;
+      },
+
+      updateStaffTask: async (taskId, patch) => {
+        const existing = (get().staffTasks || []).find((t) => t.id === taskId);
+        const cleanPatch = {
+          ...patch,
+          ...(patch.status === 'done' && !existing?.completed_at
+            ? { completed_at: new Date().toISOString() }
+            : {}),
+        };
+        const logEntry = makeLog({
+          action: 'TASK_UPDATED',
+          entity: 'staff_tasks',
+          message: `Task "${existing?.title || taskId}" marked ${cleanPatch.status || 'updated'}.`,
+        });
+        set((state) => ({
+          staffTasks: (state.staffTasks || []).map((t) =>
+            t.id === taskId ? { ...t, ...cleanPatch } : t
+          ),
+          activityLogs: [logEntry, ...(state.activityLogs || [])].slice(0, 100),
+        }));
+        await syncSimpleUpdate('staff_tasks', taskId, cleanPatch);
+        syncActivityLog(logEntry);
+      },
+
+      deleteStaffTask: async (taskId) => {
+        set((state) => ({
+          staffTasks: (state.staffTasks || []).filter((t) => t.id !== taskId),
+        }));
+        await syncSimpleDelete('staff_tasks', taskId);
+      },
+
+      // --- SUPPORT TICKETS ---
+      addSupportTicket: async (ticketData) => {
+        const localTicket = {
+          id: `tkt-${Date.now()}`,
+          ticket_number: `SUP-2026-${Math.floor(100 + Math.random() * 899)}`,
+          order_id: isUuid(ticketData.order_id) ? ticketData.order_id : null,
+          customer_id: isUuid(ticketData.customer_id) ? ticketData.customer_id : null,
+          customer_name: ticketData.customer_name.trim(),
+          customer_email: ticketData.customer_email.trim().toLowerCase(),
+          subject: ticketData.subject.trim(),
+          message: ticketData.message.trim(),
+          status: 'open',
+          priority: ticketData.priority || 'normal',
+          assigned_to: isUuid(ticketData.assigned_to) ? ticketData.assigned_to : null,
+          staff_notes: '',
+          resolution_reply: '',
+          created_at: new Date().toISOString(),
+        };
+        const logEntry = makeLog({
+          action: 'TICKET_OPENED',
+          entity: 'support_tickets',
+          message: `Created support ticket ${localTicket.ticket_number}: "${localTicket.subject}".`,
+        });
+        set((state) => ({
+          supportTickets: [localTicket, ...(state.supportTickets || [])],
+          activityLogs: [logEntry, ...(state.activityLogs || [])].slice(0, 100),
+        }));
+        const remote = await syncSimpleInsert('support_tickets', {
+          ticket_number: localTicket.ticket_number,
+          order_id: localTicket.order_id,
+          customer_id: localTicket.customer_id,
+          customer_name: localTicket.customer_name,
+          customer_email: localTicket.customer_email,
+          subject: localTicket.subject,
+          message: localTicket.message,
+          status: localTicket.status,
+          priority: localTicket.priority,
+          assigned_to: localTicket.assigned_to,
+        });
+        if (remote) {
+          set((state) => ({
+            supportTickets: state.supportTickets.map((t) =>
+              t.id === localTicket.id ? remote : t
+            ),
+          }));
+        }
+        syncActivityLog(logEntry);
+        return remote || localTicket;
+      },
+
+      updateSupportTicket: async (ticketId, patch) => {
+        const existing = (get().supportTickets || []).find((t) => t.id === ticketId);
+        const logEntry = makeLog({
+          action: 'TICKET_UPDATED',
+          entity: 'support_tickets',
+          message: `Updated ticket ${existing?.ticket_number || ticketId} (${
+            patch.status || existing?.status || 'open'
+          }).`,
+        });
+        set((state) => ({
+          supportTickets: (state.supportTickets || []).map((t) =>
+            t.id === ticketId ? { ...t, ...patch } : t
+          ),
+          activityLogs: [logEntry, ...(state.activityLogs || [])].slice(0, 100),
+        }));
+        await syncSimpleUpdate('support_tickets', ticketId, patch);
+        syncActivityLog(logEntry);
       },
 
       // --- COUPONS CRUD ---
@@ -710,7 +976,7 @@ export const useStoreData = create(
     }),
     {
       name: 'kova-store-data',
-      version: 5,
+      version: 6,
       migrate: (persistedState) => {
         if (!persistedState) return persistedState;
         const existingIds = new Set((persistedState.products || []).map((p) => p.id));
@@ -726,6 +992,8 @@ export const useStoreData = create(
           dealers: persistedState.dealers || INITIAL_DEALERS,
           banners: persistedState.banners || INITIAL_BANNERS,
           activityLogs: persistedState.activityLogs || INITIAL_ACTIVITY_LOGS,
+          staffTasks: persistedState.staffTasks || INITIAL_STAFF_TASKS,
+          supportTickets: persistedState.supportTickets || INITIAL_SUPPORT_TICKETS,
         };
       },
     }

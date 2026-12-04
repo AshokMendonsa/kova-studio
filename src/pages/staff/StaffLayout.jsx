@@ -1,10 +1,15 @@
 import React, { useState } from 'react';
 import { NavLink, Outlet, Link } from 'react-router-dom';
 import {
+  LayoutDashboard,
   ShoppingBag,
   Package,
   Users,
   Tag,
+  CheckSquare,
+  BarChart3,
+  UserCheck,
+  LogOut,
   Lock,
   ShieldCheck,
   Menu,
@@ -13,14 +18,21 @@ import {
 } from 'lucide-react';
 import { KovaLogo } from '../../components/KovaLogo';
 import { useAuthStore } from '../../stores/authStore';
+import { useStoreData } from '../../stores/storeData';
 
 const STAFF_NAV = [
   {
     to: '/staff',
-    label: 'Orders Fulfillment',
-    icon: ShoppingBag,
-    perm: 'can_manage_orders',
+    label: 'Dashboard',
+    icon: LayoutDashboard,
+    perm: null,
     end: true,
+  },
+  {
+    to: '/staff/orders',
+    label: 'Orders & Dispatch',
+    icon: ShoppingBag,
+    perm: ['can_manage_orders', 'can_manage_shipments'],
   },
   {
     to: '/staff/inventory',
@@ -30,9 +42,9 @@ const STAFF_NAV = [
   },
   {
     to: '/staff/customers',
-    label: 'Customer Directory',
+    label: 'Customers & Support',
     icon: Users,
-    perm: 'can_view_customers',
+    perm: ['can_view_customers', 'can_handle_support'],
   },
   {
     to: '/staff/coupons',
@@ -40,14 +52,41 @@ const STAFF_NAV = [
     icon: Tag,
     perm: 'can_manage_coupons',
   },
+  {
+    to: '/staff/tasks',
+    label: 'Tasks & Alerts',
+    icon: CheckSquare,
+    perm: null,
+  },
+  {
+    to: '/staff/activity',
+    label: 'Work Log & Reports',
+    icon: BarChart3,
+    perm: null,
+  },
+  {
+    to: '/staff/profile',
+    label: 'My Profile',
+    icon: UserCheck,
+    perm: null,
+  },
 ];
 
 export function StaffLayout() {
   const user = useAuthStore((s) => s.user);
+  const signOut = useAuthStore((s) => s.signOut);
+  const staffTasks = useStoreData((s) => s.staffTasks) || [];
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  const hasPerm = (perm) =>
-    user?.role === 'admin' || Boolean(user?.permissions?.[perm]);
+  const hasPerm = (perm) => {
+    if (!perm || user?.role === 'admin') return true;
+    const list = Array.isArray(perm) ? perm : [perm];
+    return list.some((p) => Boolean(user?.permissions?.[p]));
+  };
+
+  const pendingTaskCount = staffTasks.filter(
+    (t) => t.status !== 'done' && (user?.role === 'admin' || !t.assigned_to || t.assigned_to === user?.id)
+  ).length;
 
   return (
     <div className="min-h-screen bg-[#F9F8F6] text-[#111111] flex flex-col lg:flex-row">
@@ -124,7 +163,12 @@ export function StaffLayout() {
                   }
                 >
                   <Icon className="w-4 h-4 shrink-0" />
-                  <span>{item.label}</span>
+                  <span className="flex-1">{item.label}</span>
+                  {item.to === '/staff/tasks' && pendingTaskCount > 0 && (
+                    <span className="font-mono text-[10px] px-1.5 py-0.5 bg-[#2D4A3E] text-white">
+                      {pendingTaskCount}
+                    </span>
+                  )}
                 </NavLink>
               );
             })}
@@ -141,7 +185,7 @@ export function StaffLayout() {
             </div>
             <p className="text-xs font-medium truncate">{user?.full_name}</p>
             <p className="font-mono text-[10px] text-[#6B6B6B]">
-              {Object.values(user?.permissions || {}).filter(Boolean).length}/4 permissions
+              {Object.values(user?.permissions || {}).filter(Boolean).length}/7 permissions
               active
             </p>
           </div>
@@ -152,13 +196,21 @@ export function StaffLayout() {
             >
               Storefront
             </Link>
-            {user?.role === 'admin' && (
+            {user?.role === 'admin' ? (
               <Link
                 to="/admin"
                 className="flex-1 text-center py-2 border border-[#E5E5E0] hover:border-[#111111]"
               >
                 Admin
               </Link>
+            ) : (
+              <button
+                type="button"
+                onClick={signOut}
+                className="flex-1 inline-flex items-center justify-center gap-1 py-2 border border-[#E5E5E0] hover:border-[#111111] cursor-pointer"
+              >
+                <LogOut className="w-3 h-3" /> Sign Out
+              </button>
             )}
           </div>
         </div>
