@@ -1,0 +1,123 @@
+import { defineConfig, loadEnv } from 'vite';
+import react from '@vitejs/plugin-react';
+import tailwindcss from '@tailwindcss/vite';
+import {
+  createStripeCheckoutSession,
+  verifyStripeCheckoutSession,
+  createStripePaymentIntent,
+  verifyStripePaymentIntent,
+  listStripeTransactions,
+  createRazorpayOrder,
+  verifyRazorpayPayment,
+} from './api/_payment-handlers.js';
+
+function readJsonBody(req) {
+  return new Promise((resolve, reject) => {
+    let raw = '';
+    req.on('data', (chunk) => {
+      raw += chunk;
+    });
+    req.on('end', () => {
+      try {
+        resolve(raw ? JSON.parse(raw) : {});
+      } catch (err) {
+        reject(err);
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+function attachPaymentMiddleware(middlewares, env) {
+  middlewares.use(async (req, res, next) => {
+    if (!req.url?.startsWith('/api/')) return next();
+
+    const urlObj = new URL(req.url, 'http://localhost');
+    const sendJson = (status, data) => {
+      res.statusCode = status;
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify(data));
+    };
+
+    try {
+      if (urlObj.pathname === '/api/stripe/create-session' && req.method === 'POST') {
+        const body = await readJsonBody(req);
+        const result = await createStripeCheckoutSession(body, env);
+        return sendJson(result.status, result.data);
+      }
+
+      if (urlObj.pathname === '/api/stripe/verify-session' && req.method === 'GET') {
+        const sessionId = urlObj.searchParams.get('session_id');
+        const result = await verifyStripeCheckoutSession(sessionId, env);
+        return sendJson(result.status, result.data);
+      }
+
+      if (urlObj.pathname === '/api/stripe/create-intent' && req.method === 'POST') {
+        const body = await readJsonBody(req);
+        const result = await createStripePaymentIntent(body, env);
+        return sendJson(result.status, result.data);
+      }
+
+      if (urlObj.pathname === '/api/stripe/verify-intent' && req.method === 'GET') {
+        const paymentIntentId = urlObj.searchParams.get('payment_intent');
+        const result = await verifyStripePaymentIntent(paymentIntentId, env);
+        return sendJson(result.status, result.data);
+      }
+
+      if (urlObj.pathname === '/api/stripe/transactions' && req.method === 'GET') {
+        const result = await listStripeTransactions(env);
+        return sendJson(result.status, result.data);
+      }
+
+      if (urlObj.pathname === '/api/razorpay/create-order' && req.method === 'POST') {
+        const body = await readJsonBody(req);
+        const result = await createRazorpayOrder(body, env);
+        return sendJson(result.status, result.data);
+      }
+
+      if (urlObj.pathname === '/api/razorpay/verify-payment' && req.method === 'POST') {
+        const body = await readJsonBody(req);
+        const result = await verifyRazorpayPayment(body, env);
+        return sendJson(result.status, result.data);
+      }
+
+      return sendJson(404, { error: 'API route not found' });
+    } catch (err) {
+      return sendJson(500, { error: err?.message || 'Payment server error' });
+    }
+  });
+}
+
+function kovaPaymentApiPlugin() {
+  let loadedEnv = {};
+  return {
+    name: 'kova-payment-api',
+    configResolved(config) {
+      loadedEnv = {
+        ...process.env,
+        ...loadEnv(config.mode, config.root, ''),
+      };
+    },
+    configureServer(server) {
+      attachPaymentMiddleware(server.middlewares, loadedEnv);
+    },
+    configurePreviewServer(server) {
+      attachPaymentMiddleware(server.middlewares, loadedEnv);
+    },
+  };
+}
+
+export default defineConfig({
+  plugins: [react(), tailwindcss(), kovaPaymentApiPlugin()],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'react-vendor': ['react', 'react-dom', 'react-router-dom', 'zustand'],
+          'motion-vendor': ['framer-motion', 'lucide-react'],
+          'supabase-vendor': ['@supabase/supabase-js'],
+        },
+      },
+    },
+  },
+});

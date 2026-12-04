@@ -1,0 +1,174 @@
+import React, { useState } from 'react';
+import { NavLink, Outlet, Link } from 'react-router-dom';
+import {
+  ShoppingBag,
+  Package,
+  Users,
+  Tag,
+  Lock,
+  ShieldCheck,
+  Menu,
+  X,
+  ArrowUpRight,
+} from 'lucide-react';
+import { KovaLogo } from '../../components/KovaLogo';
+import { useAuthStore } from '../../stores/authStore';
+
+const STAFF_NAV = [
+  {
+    to: '/staff',
+    label: 'Orders Fulfillment',
+    icon: ShoppingBag,
+    perm: 'can_manage_orders',
+    end: true,
+  },
+  {
+    to: '/staff/inventory',
+    label: 'Inventory & Stock',
+    icon: Package,
+    perm: 'can_manage_inventory',
+  },
+  {
+    to: '/staff/customers',
+    label: 'Customer Directory',
+    icon: Users,
+    perm: 'can_view_customers',
+  },
+  {
+    to: '/staff/coupons',
+    label: 'Coupons & Promos',
+    icon: Tag,
+    perm: 'can_manage_coupons',
+  },
+];
+
+export function StaffLayout() {
+  const user = useAuthStore((s) => s.user);
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  const hasPerm = (perm) =>
+    user?.role === 'admin' || Boolean(user?.permissions?.[perm]);
+
+  return (
+    <div className="min-h-screen bg-[#F9F8F6] text-[#111111] flex flex-col lg:flex-row">
+      {/* Mobile Header */}
+      <header className="lg:hidden sticky top-0 z-30 bg-[#F9F8F6]/90 backdrop-blur-md border-b border-[#E5E5E0] px-4 h-14 flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => setMobileOpen((v) => !v)}
+            className="p-1.5 border border-[#E5E5E0] bg-white cursor-pointer"
+          >
+            {mobileOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+          </button>
+          <KovaLogo variant="full" markSize={20} />
+          <span className="font-mono text-[10px] uppercase tracking-[0.16em] px-2 py-0.5 border border-[#E5E5E0] bg-white">
+            Staff
+          </span>
+        </div>
+        <Link
+          to="/"
+          className="inline-flex items-center gap-1 text-xs font-mono uppercase tracking-[0.12em] text-[#6B6B6B]"
+        >
+          Store <ArrowUpRight className="w-3.5 h-3.5" />
+        </Link>
+      </header>
+
+      {/* Sidebar */}
+      <aside
+        className={`${
+          mobileOpen ? 'block' : 'hidden'
+        } lg:block w-full lg:w-64 shrink-0 bg-white border-b lg:border-b-0 lg:border-r border-[#E5E5E0] lg:sticky lg:top-0 lg:h-screen flex flex-col justify-between`}
+      >
+        <div>
+          <div className="hidden lg:flex items-center justify-between h-16 px-6 border-b border-[#E5E5E0]">
+            <Link to="/staff" className="flex items-center gap-2.5">
+              <KovaLogo variant="mark" markSize={20} />
+              <span className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#6B6B6B]">
+                KOVA Staff
+              </span>
+            </Link>
+          </div>
+
+          <nav className="p-4 space-y-1">
+            {STAFF_NAV.map((item) => {
+              const Icon = item.icon;
+              const allowed = hasPerm(item.perm);
+              if (!allowed) {
+                return (
+                  <div
+                    key={item.to}
+                    title={`Requires ${item.perm} permission`}
+                    className="flex items-center justify-between px-3.5 py-2.5 text-sm text-[#6B6B6B]/60 border border-transparent bg-[#F9F8F6]/50 cursor-not-allowed select-none"
+                  >
+                    <span className="flex items-center gap-3">
+                      <Icon className="w-4 h-4 shrink-0" />
+                      <span>{item.label}</span>
+                    </span>
+                    <Lock className="w-3.5 h-3.5 shrink-0" />
+                  </div>
+                );
+              }
+              return (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={item.end}
+                  onClick={() => setMobileOpen(false)}
+                  className={({ isActive }) =>
+                    `flex items-center gap-3 px-3.5 py-2.5 text-sm transition-colors border ${
+                      isActive
+                        ? 'bg-[#111111] text-white border-[#111111]'
+                        : 'text-[#6B6B6B] border-transparent hover:text-[#111111] hover:bg-[#F9F8F6]'
+                    }`
+                  }
+                >
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span>{item.label}</span>
+                </NavLink>
+              );
+            })}
+          </nav>
+        </div>
+
+        <div className="p-4 border-t border-[#E5E5E0] space-y-3">
+          <div className="p-3 bg-[#F9F8F6] border border-[#E5E5E0] space-y-1.5">
+            <div className="flex items-center gap-2 text-[#2D4A3E]">
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span className="font-mono text-[10px] uppercase tracking-[0.14em]">
+                {user?.role} RBAC
+              </span>
+            </div>
+            <p className="text-xs font-medium truncate">{user?.full_name}</p>
+            <p className="font-mono text-[10px] text-[#6B6B6B]">
+              {Object.values(user?.permissions || {}).filter(Boolean).length}/4 permissions
+              active
+            </p>
+          </div>
+          <div className="flex gap-2 text-xs">
+            <Link
+              to="/"
+              className="flex-1 text-center py-2 border border-[#E5E5E0] hover:border-[#111111]"
+            >
+              Storefront
+            </Link>
+            {user?.role === 'admin' && (
+              <Link
+                to="/admin"
+                className="flex-1 text-center py-2 border border-[#E5E5E0] hover:border-[#111111]"
+              >
+                Admin
+              </Link>
+            )}
+          </div>
+        </div>
+      </aside>
+
+      <main className="flex-1 min-w-0 p-4 sm:p-8 lg:p-10 max-w-6xl">
+        <Outlet />
+      </main>
+    </div>
+  );
+}
+
+export default StaffLayout;

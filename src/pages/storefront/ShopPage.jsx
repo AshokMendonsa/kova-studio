@@ -1,0 +1,221 @@
+import React, { useMemo, useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { SlidersHorizontal, Search, ChevronLeft, ChevronRight } from 'lucide-react';
+import { useStoreData } from '../../stores/storeData';
+import { ProductCard } from '../../components/ProductCard';
+
+const PAGE_SIZE = 16;
+
+export function ShopPage() {
+  const products = useStoreData((s) => s.products);
+  const categories = useStoreData((s) => s.categories);
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const activeCategory = searchParams.get('category') || 'all';
+  const initialQuery = searchParams.get('q') || '';
+  const [searchQuery, setSearchQuery] = useState(initialQuery);
+  const [sortBy, setSortBy] = useState('featured');
+  const [page, setPage] = useState(1);
+
+  useEffect(() => {
+    setSearchQuery(searchParams.get('q') || '');
+    setPage(1);
+  }, [activeCategory, searchParams]);
+
+  const handleCategoryChange = (slug) => {
+    const next = new URLSearchParams(searchParams);
+    if (slug === 'all') {
+      next.delete('category');
+    } else {
+      next.set('category', slug);
+    }
+    setSearchParams(next);
+    setPage(1);
+  };
+
+  const categoryCounts = useMemo(() => {
+    const counts = { all: products.length };
+    products.forEach((p) => {
+      counts[p.category_slug] = (counts[p.category_slug] || 0) + 1;
+    });
+    return counts;
+  }, [products]);
+
+  const filteredProducts = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const base = products.filter((p) => {
+      const catMatch = activeCategory === 'all' || p.category_slug === activeCategory;
+      if (!catMatch) return false;
+      if (!q) return true;
+      return (
+        p.name.toLowerCase().includes(q) ||
+        p.subtitle?.toLowerCase().includes(q) ||
+        p.sku.toLowerCase().includes(q) ||
+        p.category_slug.toLowerCase().includes(q)
+      );
+    });
+
+    if (sortBy === 'price-asc') {
+      base.sort((a, b) => Number(a.price_inr) - Number(b.price_inr));
+    } else if (sortBy === 'price-desc') {
+      base.sort((a, b) => Number(b.price_inr) - Number(a.price_inr));
+    } else {
+      base.sort((a, b) => Number(b.is_featured) - Number(a.is_featured));
+    }
+    return base;
+  }, [products, activeCategory, searchQuery, sortBy]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredProducts.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const paginatedProducts = filteredProducts.slice(
+    (safePage - 1) * PAGE_SIZE,
+    safePage * PAGE_SIZE
+  );
+
+  const goToPage = (p) => {
+    setPage(p);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14">
+      <div className="border-b border-[#E5E5E0] pb-8 mb-8">
+        <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#6B6B6B] mb-2">
+          KOVA Catalog · {filteredProducts.length}{' '}
+          {filteredProducts.length === 1 ? 'Object' : 'Objects'}
+        </p>
+        <h1 className="text-3xl sm:text-4xl font-semibold">
+          {activeCategory === 'all'
+            ? 'All Objects'
+            : categories.find((c) => c.slug === activeCategory)?.name || 'Collection'}
+        </h1>
+      </div>
+
+      {/* Filter Pills + Search + Sort */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-8">
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => handleCategoryChange('all')}
+            className={`px-3.5 py-2 text-xs font-mono uppercase tracking-[0.12em] border transition-colors cursor-pointer ${
+              activeCategory === 'all'
+                ? 'bg-[#111111] text-white border-[#111111]'
+                : 'bg-white border-[#E5E5E0] text-[#6B6B6B] hover:border-[#111111]'
+            }`}
+          >
+            All ({categoryCounts.all || 0})
+          </button>
+          {categories.map((cat) => (
+            <button
+              key={cat.slug}
+              type="button"
+              onClick={() => handleCategoryChange(cat.slug)}
+              className={`px-3.5 py-2 text-xs font-mono uppercase tracking-[0.12em] border transition-colors cursor-pointer ${
+                activeCategory === cat.slug
+                  ? 'bg-[#111111] text-white border-[#111111]'
+                  : 'bg-white border-[#E5E5E0] text-[#6B6B6B] hover:border-[#111111]'
+              }`}
+            >
+              {cat.name} ({categoryCounts[cat.slug] || 0})
+            </button>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3 self-start lg:self-auto">
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-[#6B6B6B] absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setPage(1);
+              }}
+              placeholder="Filter catalog..."
+              className="pl-8 pr-3 py-2 bg-white border border-[#E5E5E0] text-xs w-48 focus:outline-none focus:border-[#111111]"
+            />
+          </div>
+
+          <div className="flex items-center gap-2">
+            <SlidersHorizontal className="w-3.5 h-3.5 text-[#6B6B6B]" />
+            <select
+              value={sortBy}
+              onChange={(e) => {
+                setSortBy(e.target.value);
+                setPage(1);
+              }}
+              aria-label="Sort products"
+              className="px-3.5 py-2 bg-white border border-[#E5E5E0] font-mono text-xs focus:outline-none focus:border-[#111111]"
+            >
+              <option value="featured">Sort: Featured</option>
+              <option value="price-asc">Price: Low–High</option>
+              <option value="price-desc">Price: High–Low</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      {/* 4-Column Grid */}
+      {paginatedProducts.length === 0 ? (
+        <div className="bg-white border border-[#E5E5E0] p-12 text-center text-sm text-[#6B6B6B]">
+          No products match your filter criteria.
+        </div>
+      ) : (
+        <>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            {paginatedProducts.map((product) => (
+              <ProductCard key={product.id} product={product} />
+            ))}
+          </div>
+
+          {totalPages > 1 && (
+            <div className="mt-12 pt-6 border-t border-[#E5E5E0] flex flex-col sm:flex-row items-center justify-between gap-4">
+              <p className="font-mono text-xs text-[#6B6B6B]">
+                Showing {(safePage - 1) * PAGE_SIZE + 1}–
+                {Math.min(safePage * PAGE_SIZE, filteredProducts.length)} of{' '}
+                {filteredProducts.length} objects
+              </p>
+
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={safePage <= 1}
+                  onClick={() => goToPage(safePage - 1)}
+                  className="p-2 border border-[#E5E5E0] bg-white disabled:opacity-40 hover:border-[#111111] cursor-pointer disabled:cursor-not-allowed"
+                  aria-label="Previous page"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => goToPage(p)}
+                    className={`w-9 h-9 font-mono text-xs border cursor-pointer ${
+                      p === safePage
+                        ? 'bg-[#111111] text-white border-[#111111]'
+                        : 'bg-white border-[#E5E5E0] hover:border-[#111111]'
+                    }`}
+                  >
+                    {p}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  disabled={safePage >= totalPages}
+                  onClick={() => goToPage(safePage + 1)}
+                  className="p-2 border border-[#E5E5E0] bg-white disabled:opacity-40 hover:border-[#111111] cursor-pointer disabled:cursor-not-allowed"
+                  aria-label="Next page"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+export default ShopPage;

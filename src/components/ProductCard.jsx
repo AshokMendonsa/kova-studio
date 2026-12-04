@@ -1,0 +1,144 @@
+import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { motion } from 'framer-motion';
+import { Check, Plus } from 'lucide-react';
+import { SafeImage } from './SafeImage';
+import { useCartStore } from '../stores/cartStore';
+import { formatINR } from '../utils/commerce';
+
+export function ProductCard({ product }) {
+  const addItem = useCartStore((s) => s.addItem);
+  const openCart = useCartStore((s) => s.openCart);
+  const [hovered, setHovered] = useState(false);
+  const [added, setAdded] = useState(false);
+  const [selectedVariantIdx, setSelectedVariantIdx] = useState(0);
+
+  const images = product.images?.length ? product.images : [''];
+  const variants = product.variants?.length
+    ? product.variants
+    : [{ name: 'Standard', hex: '#111111', sku_suffix: 'STD' }];
+  const activeVariant = variants[selectedVariantIdx] || variants[0];
+  const variantImg =
+    images.length > 1 ? images[selectedVariantIdx % images.length] : images[0];
+  const hoverImg = images.length > 1 ? images[(selectedVariantIdx + 1) % images.length] : images[0];
+  const outOfStock = Number(product.stock) <= 0;
+
+  const handleQuickAdd = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (outOfStock) return;
+    addItem(product, activeVariant, 1, variantImg);
+    setAdded(true);
+    setTimeout(() => {
+      setAdded(false);
+      openCart();
+    }, 550);
+  };
+
+  return (
+    <article
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      className="group bg-white border border-[#E5E5E0] flex flex-col"
+    >
+      <Link
+        to={`/product/${product.slug}?variant=${selectedVariantIdx}`}
+        className="relative aspect-[4/5] overflow-hidden bg-[#EFECE6] block border-b border-[#E5E5E0]"
+      >
+        <SafeImage
+          src={hovered ? hoverImg : variantImg}
+          alt={`${product.name} — ${activeVariant.name}`}
+          className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04]"
+        />
+
+        {/* Status badge */}
+        <div className="absolute top-3 left-3 flex items-center gap-1.5">
+          {outOfStock ? (
+            <span className="font-mono text-[10px] uppercase tracking-[0.12em] px-2 py-1 bg-white/95 border border-[#E5E5E0] text-[#6B6B6B]">
+              Sold Out
+            </span>
+          ) : product.is_bestseller ? (
+            <span className="font-mono text-[10px] uppercase tracking-[0.12em] px-2 py-1 bg-white/95 border border-[#E5E5E0] text-[#2D4A3E]">
+              In Stock
+            </span>
+          ) : null}
+        </div>
+      </Link>
+
+      <div className="p-4 flex-1 flex flex-col justify-between gap-3">
+        <div>
+          <div className="flex items-start justify-between gap-2">
+            <Link to={`/product/${product.slug}?variant=${selectedVariantIdx}`} className="block min-w-0">
+              <h3 className="text-sm font-medium text-[#111111] leading-snug group-hover:underline">
+                {product.name}
+              </h3>
+            </Link>
+            <span className="font-mono text-xs font-medium shrink-0">
+              {formatINR(product.price_inr)}
+            </span>
+          </div>
+          <p className="text-xs text-[#6B6B6B] mt-1 line-clamp-1">{product.subtitle}</p>
+        </div>
+
+        <div className="flex items-center justify-between pt-2 border-t border-[#E5E5E0]">
+          {/* Interactive Color Swatches */}
+          <div className="flex items-center gap-1.5" role="radiogroup" aria-label={`Select ${product.name} finish`}>
+            {variants.slice(0, 4).map((v, idx) => {
+              const isSelected = selectedVariantIdx === idx;
+              return (
+                <button
+                  key={`${v.name}-${idx}`}
+                  type="button"
+                  title={v.name}
+                  aria-label={v.name}
+                  aria-checked={isSelected}
+                  role="radio"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setSelectedVariantIdx(idx);
+                  }}
+                  className={`w-3.5 h-3.5 rounded-full border cursor-pointer transition-all ${
+                    isSelected
+                      ? 'border-[#111111] ring-1 ring-[#111111] ring-offset-1 scale-110'
+                      : 'border-[#111111]/25 hover:border-[#111111]'
+                  }`}
+                  style={{ backgroundColor: v.hex || '#111111' }}
+                />
+              );
+            })}
+            <span className="font-mono text-[10px] text-[#6B6B6B] ml-1 truncate max-w-[80px]">
+              {activeVariant.name}
+            </span>
+          </div>
+
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.98 }}
+            disabled={outOfStock}
+            onClick={handleQuickAdd}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-mono uppercase tracking-[0.1em] border transition-colors cursor-pointer ${
+              outOfStock
+                ? 'border-[#E5E5E0] text-[#6B6B6B] cursor-not-allowed'
+                : added
+                ? 'bg-[#2D4A3E] border-[#2D4A3E] text-white'
+                : 'border-[#E5E5E0] text-[#111111] hover:bg-[#111111] hover:text-white hover:border-[#111111]'
+            }`}
+          >
+            {added ? (
+              <>
+                <Check className="w-3 h-3" /> Added ✓
+              </>
+            ) : (
+              <>
+                <Plus className="w-3 h-3" /> Quick Add
+              </>
+            )}
+          </motion.button>
+        </div>
+      </div>
+    </article>
+  );
+}
+
+export default ProductCard;

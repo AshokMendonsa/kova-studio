@@ -1,0 +1,141 @@
+import React, { Suspense, lazy, useEffect } from 'react';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { StorefrontLayout } from './components/StorefrontLayout';
+import { ProtectedRoute } from './components/ProtectedRoute';
+import { useAuthStore } from './stores/authStore';
+import { useStoreData } from './stores/storeData';
+
+import { HomePage } from './pages/storefront/HomePage';
+const ShopPage = lazy(() => import('./pages/storefront/ShopPage'));
+const ProductDetailPage = lazy(() => import('./pages/storefront/ProductDetailPage'));
+const CheckoutPage = lazy(() => import('./pages/storefront/CheckoutPage'));
+const AccountPage = lazy(() => import('./pages/storefront/AccountPage'));
+
+const AdminLayout = lazy(() => import('./pages/admin/AdminLayout'));
+const AdminOverview = lazy(() => import('./pages/admin/AdminOverview'));
+const AdminProducts = lazy(() => import('./pages/admin/AdminProducts'));
+const AdminCategories = lazy(() => import('./pages/admin/AdminCategories'));
+const AdminDealers = lazy(() => import('./pages/admin/AdminDealers'));
+const AdminOrders = lazy(() => import('./pages/admin/AdminOrders'));
+const AdminPayments = lazy(() => import('./pages/admin/AdminPayments'));
+const AdminUsers = lazy(() => import('./pages/admin/AdminUsers'));
+const AdminContent = lazy(() => import('./pages/admin/AdminContent'));
+const AdminActivity = lazy(() => import('./pages/admin/AdminActivity'));
+const AdminSettings = lazy(() => import('./pages/admin/AdminSettings'));
+
+const StaffLayout = lazy(() => import('./pages/staff/StaffLayout'));
+const StaffOrders = lazy(() => import('./pages/staff/StaffOrders'));
+const StaffInventory = lazy(() => import('./pages/staff/StaffInventory'));
+const StaffCustomers = lazy(() => import('./pages/staff/StaffCustomers'));
+const StaffCoupons = lazy(() => import('./pages/staff/StaffCoupons'));
+
+function RouteLoader() {
+  return (
+    <div className="min-h-[60vh] flex items-center justify-center bg-[#F9F8F6]">
+      <span className="font-mono text-xs uppercase tracking-[0.16em] text-[#6B6B6B]">
+        Loading Workspace...
+      </span>
+    </div>
+  );
+}
+
+export function App() {
+  const initAuth = useAuthStore((s) => s.initAuth);
+  const hydrateFromSupabase = useStoreData((s) => s.hydrateFromSupabase);
+
+  useEffect(() => {
+    initAuth();
+    const timer = setTimeout(() => {
+      hydrateFromSupabase();
+    }, 50);
+    return () => clearTimeout(timer);
+  }, [initAuth, hydrateFromSupabase]);
+
+  return (
+    <BrowserRouter>
+      <Suspense fallback={<RouteLoader />}>
+        <Routes>
+          {/* Customer Storefront */}
+          <Route element={<StorefrontLayout />}>
+            <Route path="/" element={<HomePage />} />
+            <Route path="/shop" element={<ShopPage />} />
+            <Route path="/product/:slug" element={<ProductDetailPage />} />
+            <Route path="/checkout" element={<CheckoutPage />} />
+            <Route path="/account" element={<AccountPage />} />
+          </Route>
+
+          {/* Admin Panel (Admin role only) */}
+          <Route
+            path="/admin"
+            element={
+              <ProtectedRoute allowedRoles={['admin']}>
+                <AdminLayout />
+              </ProtectedRoute>
+            }
+          >
+            <Route index element={<AdminOverview />} />
+            <Route path="products" element={<AdminProducts />} />
+            <Route path="categories" element={<AdminCategories />} />
+            <Route path="dealers" element={<AdminDealers />} />
+            <Route path="orders" element={<AdminOrders />} />
+            <Route path="payments" element={<AdminPayments />} />
+            <Route path="users" element={<AdminUsers />} />
+            <Route path="content" element={<AdminContent />} />
+            <Route path="activity" element={<AdminActivity />} />
+            <Route path="settings" element={<AdminSettings />} />
+          </Route>
+
+          {/* Staff Panel (Staff & Admin roles + granular permissions) */}
+          <Route
+            path="/staff"
+            element={
+              <ProtectedRoute allowedRoles={['staff', 'admin']}>
+                <StaffLayout />
+              </ProtectedRoute>
+            }
+          >
+            <Route index element={<StaffOrders />} />
+            <Route
+              path="inventory"
+              element={
+                <ProtectedRoute
+                  allowedRoles={['staff', 'admin']}
+                  requiredPermission="can_manage_inventory"
+                >
+                  <StaffInventory />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="customers"
+              element={
+                <ProtectedRoute
+                  allowedRoles={['staff', 'admin']}
+                  requiredPermission="can_view_customers"
+                >
+                  <StaffCustomers />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="coupons"
+              element={
+                <ProtectedRoute
+                  allowedRoles={['staff', 'admin']}
+                  requiredPermission="can_manage_coupons"
+                >
+                  <StaffCoupons />
+                </ProtectedRoute>
+              }
+            />
+          </Route>
+
+          {/* Fallback */}
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Suspense>
+    </BrowserRouter>
+  );
+}
+
+export default App;

@@ -1,0 +1,387 @@
+import React, { useState } from 'react';
+import { Check, Plus, Trash2, RotateCcw } from 'lucide-react';
+import { useStoreData } from '../../stores/storeData';
+import { INDIAN_STATES, formatINR } from '../../utils/commerce';
+
+export function AdminSettings() {
+  const storeSettings = useStoreData((s) => s.storeSettings);
+  const updateStoreSettings = useStoreData((s) => s.updateStoreSettings);
+  const coupons = useStoreData((s) => s.coupons);
+  const addCoupon = useStoreData((s) => s.addCoupon);
+  const toggleCouponActive = useStoreData((s) => s.toggleCouponActive);
+  const deleteCoupon = useStoreData((s) => s.deleteCoupon);
+  const resetDemoData = useStoreData((s) => s.resetDemoData);
+
+  const [form, setForm] = useState(storeSettings);
+  const [savedToast, setSavedToast] = useState(false);
+
+  const [couponForm, setCouponForm] = useState({
+    code: '',
+    type: 'percentage',
+    value: 15,
+    min_order_amount: 2500,
+    max_discount: 1500,
+  });
+
+  const handleSaveSettings = (e) => {
+    e.preventDefault();
+    updateStoreSettings({
+      ...form,
+      default_gst_rate: Number(form.default_gst_rate),
+      free_shipping_threshold: Number(form.free_shipping_threshold),
+      standard_shipping_rate: Number(form.standard_shipping_rate),
+      express_shipping_rate: Number(form.express_shipping_rate),
+      zone_rates: {
+        Metro: Number(form.zone_rates?.Metro ?? 149),
+        'Rest of India': Number(form.zone_rates?.['Rest of India'] ?? 199),
+        'North East & Islands': Number(form.zone_rates?.['North East & Islands'] ?? 299),
+      },
+    });
+    setSavedToast(true);
+    setTimeout(() => setSavedToast(false), 2400);
+  };
+
+  const handleAddCoupon = (e) => {
+    e.preventDefault();
+    if (!couponForm.code.trim()) return;
+    addCoupon(couponForm);
+    setCouponForm({
+      code: '',
+      type: 'percentage',
+      value: 15,
+      min_order_amount: 2500,
+      max_discount: 1500,
+    });
+  };
+
+  return (
+    <div className="space-y-8">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#E5E5E0] pb-6">
+        <div>
+          <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#6B6B6B] mb-1">
+            Commerce Configuration
+          </p>
+          <h1 className="text-2xl sm:text-3xl font-semibold">
+            Store, GST, Shipping &amp; Payments
+          </h1>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            resetDemoData();
+            setForm(useStoreData.getState().storeSettings);
+          }}
+          className="inline-flex items-center gap-2 px-3.5 py-2 border border-[#E5E5E0] bg-white text-xs hover:border-[#111111] cursor-pointer self-start sm:self-auto"
+        >
+          <RotateCcw className="w-3.5 h-3.5" /> Reset Demo Data
+        </button>
+      </div>
+
+      <form onSubmit={handleSaveSettings} className="space-y-6 text-xs">
+        {/* Identity & GSTIN */}
+        <section className="bg-white border border-[#E5E5E0] p-6 space-y-4">
+          <h2 className="text-base font-semibold">Business &amp; GST Configuration</h2>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label className="block font-mono uppercase tracking-[0.12em] text-[#6B6B6B] mb-1">
+                Store Name
+              </label>
+              <input
+                value={form.store_name}
+                onChange={(e) => setForm({ ...form, store_name: e.target.value })}
+                className="w-full px-3 py-2 border border-[#E5E5E0] focus:outline-none focus:border-[#111111]"
+              />
+            </div>
+            <div>
+              <label className="block font-mono uppercase tracking-[0.12em] text-[#6B6B6B] mb-1">
+                Legal Entity Name
+              </label>
+              <input
+                value={form.legal_name}
+                onChange={(e) => setForm({ ...form, legal_name: e.target.value })}
+                className="w-full px-3 py-2 border border-[#E5E5E0] focus:outline-none focus:border-[#111111]"
+              />
+            </div>
+            <div>
+              <label className="block font-mono uppercase tracking-[0.12em] text-[#6B6B6B] mb-1">
+                GSTIN
+              </label>
+              <input
+                value={form.gstin}
+                onChange={(e) => setForm({ ...form, gstin: e.target.value.toUpperCase() })}
+                className="w-full px-3 py-2 font-mono border border-[#E5E5E0] focus:outline-none focus:border-[#111111]"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label className="block font-mono uppercase tracking-[0.12em] text-[#6B6B6B] mb-1">
+                Origin State (CGST/SGST Base)
+              </label>
+              <select
+                value={form.store_state}
+                onChange={(e) => setForm({ ...form, store_state: e.target.value })}
+                className="w-full px-3 py-2 border border-[#E5E5E0] bg-white focus:outline-none focus:border-[#111111]"
+              >
+                {INDIAN_STATES.map((st) => (
+                  <option key={st} value={st}>
+                    {st}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block font-mono uppercase tracking-[0.12em] text-[#6B6B6B] mb-1">
+                GST Tax Mode
+              </label>
+              <select
+                value={form.tax_mode}
+                onChange={(e) => setForm({ ...form, tax_mode: e.target.value })}
+                className="w-full px-3 py-2 border border-[#E5E5E0] bg-white font-mono focus:outline-none focus:border-[#111111]"
+              >
+                <option value="auto">Auto (CGST+SGST intra-state / IGST inter-state)</option>
+                <option value="cgst_sgst">Force CGST + SGST</option>
+                <option value="igst">Force IGST</option>
+              </select>
+            </div>
+            <div>
+              <label className="block font-mono uppercase tracking-[0.12em] text-[#6B6B6B] mb-1">
+                Default GST Rate (%)
+              </label>
+              <input
+                type="number"
+                value={form.default_gst_rate}
+                onChange={(e) => setForm({ ...form, default_gst_rate: e.target.value })}
+                className="w-full px-3 py-2 font-mono border border-[#E5E5E0] focus:outline-none focus:border-[#111111]"
+              />
+            </div>
+          </div>
+        </section>
+
+        {/* Shipping Thresholds & Zones */}
+        <section className="bg-white border border-[#E5E5E0] p-6 space-y-4">
+          <h2 className="text-base font-semibold">Shipping Rules &amp; Zone Rates</h2>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label className="block font-mono uppercase tracking-[0.12em] text-[#6B6B6B] mb-1">
+                Free Shipping Threshold (INR)
+              </label>
+              <input
+                type="number"
+                value={form.free_shipping_threshold}
+                onChange={(e) =>
+                  setForm({ ...form, free_shipping_threshold: e.target.value })
+                }
+                className="w-full px-3 py-2 font-mono border border-[#E5E5E0] focus:outline-none focus:border-[#111111]"
+              />
+            </div>
+            <div>
+              <label className="block font-mono uppercase tracking-[0.12em] text-[#6B6B6B] mb-1">
+                Standard Fallback Rate (INR)
+              </label>
+              <input
+                type="number"
+                value={form.standard_shipping_rate}
+                onChange={(e) =>
+                  setForm({ ...form, standard_shipping_rate: e.target.value })
+                }
+                className="w-full px-3 py-2 font-mono border border-[#E5E5E0] focus:outline-none focus:border-[#111111]"
+              />
+            </div>
+            <div>
+              <label className="block font-mono uppercase tracking-[0.12em] text-[#6B6B6B] mb-1">
+                Express Air Rate (INR)
+              </label>
+              <input
+                type="number"
+                value={form.express_shipping_rate}
+                onChange={(e) =>
+                  setForm({ ...form, express_shipping_rate: e.target.value })
+                }
+                className="w-full px-3 py-2 font-mono border border-[#E5E5E0] focus:outline-none focus:border-[#111111]"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
+            {['Metro', 'Rest of India', 'North East & Islands'].map((zone) => (
+              <div key={zone}>
+                <label className="block font-mono uppercase tracking-[0.12em] text-[#6B6B6B] mb-1">
+                  Zone: {zone} (INR)
+                </label>
+                <input
+                  type="number"
+                  value={form.zone_rates?.[zone] ?? 199}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      zone_rates: {
+                        ...(form.zone_rates || {}),
+                        [zone]: e.target.value,
+                      },
+                    })
+                  }
+                  className="w-full px-3 py-2 font-mono border border-[#E5E5E0] focus:outline-none focus:border-[#111111]"
+                />
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* Payment Gateway Toggles */}
+        <section className="bg-white border border-[#E5E5E0] p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-base font-semibold">Payment Gateways</h2>
+            <span className="font-mono text-[10px] uppercase tracking-[0.14em] px-2.5 py-1 border border-[#2D4A3E]/30 bg-[#2D4A3E]/5 text-[#2D4A3E]">
+              Test Mode Ready
+            </span>
+          </div>
+          <p className="text-[#6B6B6B]">
+            Toggle checkout payment methods. Gateway credentials are configured securely in the
+            deployment environment, while secret keys stay strictly server-side in{' '}
+            <code className="font-mono text-[#111111]">/api/*</code>.
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 bg-[#F9F8F6] border border-[#E5E5E0] font-mono text-[11px]">
+            <div>
+              <span className="text-[#6B6B6B] block">Stripe Gateway:</span>
+              <span className="text-[#111111]">
+                {import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY ? 'Configured (Test Mode)' : 'Not configured'}
+              </span>
+            </div>
+            <div>
+              <span className="text-[#6B6B6B] block">Razorpay Gateway:</span>
+              <span className="text-[#111111]">
+                {import.meta.env.VITE_RAZORPAY_KEY_ID ? 'Configured (Test Mode)' : 'Not configured'}
+              </span>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-6 pt-1">
+            <label className="inline-flex items-center gap-2.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={Boolean(form.enable_razorpay)}
+                onChange={(e) => setForm({ ...form, enable_razorpay: e.target.checked })}
+              />
+              <span className="font-medium">Razorpay (UPI / Cards / Netbanking)</span>
+            </label>
+            <label className="inline-flex items-center gap-2.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={Boolean(form.enable_stripe)}
+                onChange={(e) => setForm({ ...form, enable_stripe: e.target.checked })}
+              />
+              <span className="font-medium">Stripe Checkout (Test Dashboard Sync)</span>
+            </label>
+            <label className="inline-flex items-center gap-2.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={Boolean(form.enable_cod)}
+                onChange={(e) => setForm({ ...form, enable_cod: e.target.checked })}
+              />
+              <span className="font-medium">Cash on Delivery (COD)</span>
+            </label>
+          </div>
+        </section>
+
+        <div className="flex items-center gap-4">
+          <button
+            type="submit"
+            className="px-6 py-3 bg-[#111111] text-white font-mono uppercase tracking-[0.14em] hover:bg-[#2A2A2A] cursor-pointer"
+          >
+            Save Store Settings
+          </button>
+          {savedToast && (
+            <span className="inline-flex items-center gap-1.5 text-[#2D4A3E] font-mono">
+              <Check className="w-4 h-4" /> Settings saved
+            </span>
+          )}
+        </div>
+      </form>
+
+      {/* Coupon Management */}
+      <section className="bg-white border border-[#E5E5E0] p-6 space-y-5 text-xs">
+        <h2 className="text-base font-semibold">Promotional Coupon Codes</h2>
+        <form onSubmit={handleAddCoupon} className="grid grid-cols-1 sm:grid-cols-5 gap-3">
+          <input
+            required
+            placeholder="CODE (e.g. KOVA15)"
+            value={couponForm.code}
+            onChange={(e) => setCouponForm({ ...couponForm, code: e.target.value })}
+            className="px-3 py-2 font-mono uppercase border border-[#E5E5E0] focus:outline-none focus:border-[#111111]"
+          />
+          <select
+            value={couponForm.type}
+            onChange={(e) => setCouponForm({ ...couponForm, type: e.target.value })}
+            className="px-3 py-2 border border-[#E5E5E0] bg-white focus:outline-none focus:border-[#111111]"
+          >
+            <option value="percentage">Percentage (%)</option>
+            <option value="flat">Flat (INR)</option>
+          </select>
+          <input
+            type="number"
+            required
+            placeholder="Value"
+            value={couponForm.value}
+            onChange={(e) => setCouponForm({ ...couponForm, value: e.target.value })}
+            className="px-3 py-2 font-mono border border-[#E5E5E0] focus:outline-none focus:border-[#111111]"
+          />
+          <input
+            type="number"
+            placeholder="Min Order (INR)"
+            value={couponForm.min_order_amount}
+            onChange={(e) =>
+              setCouponForm({ ...couponForm, min_order_amount: e.target.value })
+            }
+            className="px-3 py-2 font-mono border border-[#E5E5E0] focus:outline-none focus:border-[#111111]"
+          />
+          <button
+            type="submit"
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-[#111111] text-white uppercase tracking-[0.12em] cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" /> Add Coupon
+          </button>
+        </form>
+
+        <div className="divide-y divide-[#E5E5E0] border-t border-[#E5E5E0]">
+          {coupons.map((c) => (
+            <div
+              key={c.id}
+              className="py-3 flex flex-wrap items-center justify-between gap-4"
+            >
+              <div>
+                <span className="font-mono font-semibold text-sm mr-3">{c.code}</span>
+                <span className="text-[#6B6B6B]">
+                  {c.type === 'percentage' ? `${c.value}% OFF` : `${formatINR(c.value)} OFF`} ·
+                  Min order {formatINR(c.min_order_amount)}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => toggleCouponActive(c.id)}
+                  className={`px-2.5 py-1 border font-mono text-[11px] cursor-pointer ${
+                    c.is_active
+                      ? 'border-[#2D4A3E] text-[#2D4A3E] bg-[#2D4A3E]/5'
+                      : 'border-[#E5E5E0] text-[#6B6B6B]'
+                  }`}
+                >
+                  {c.is_active ? 'ACTIVE' : 'PAUSED'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => deleteCoupon(c.id)}
+                  className="p-1.5 border border-[#E5E5E0] hover:border-red-600 hover:text-red-600 cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+export default AdminSettings;

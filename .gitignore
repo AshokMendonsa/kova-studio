@@ -1,0 +1,13 @@
+node_modules
+dist
+.env
+.env.*
+.vercel
+.ai
+KOVA_ANTIGRAVITY_PROMPT.md
+.DS_Store
+*.log
+*.csv
+
+.vercel
+.env*
