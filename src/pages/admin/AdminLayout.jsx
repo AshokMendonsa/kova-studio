@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { NavLink, Outlet, Link } from 'react-router-dom';
+import { NavLink, Outlet, Link, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
   Package,
@@ -15,6 +15,7 @@ import {
   Menu,
   X,
   ShieldCheck,
+  LogOut,
 } from 'lucide-react';
 import { KovaLogo } from '../../components/KovaLogo';
 import { useAuthStore } from '../../stores/authStore';
@@ -35,9 +36,16 @@ const ADMIN_NAV = [
 
 export function AdminLayout() {
   const user = useAuthStore((s) => s.user);
+  const signOut = useAuthStore((s) => s.signOut);
+  const navigate = useNavigate();
   const activityLogs = useStoreData((s) => s.activityLogs) || [];
   const unreadCount = activityLogs.filter((l) => l.unread).length;
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+
+  const handleLogout = async () => {
+    await signOut();
+    navigate('/account', { replace: true });
+  };
 
   return (
     <div className="min-h-screen bg-[#F9F8F6] text-[#111111] flex flex-col lg:flex-row">
@@ -57,12 +65,22 @@ export function AdminLayout() {
             Admin
           </span>
         </div>
-        <Link
-          to="/"
-          className="inline-flex items-center gap-1 text-xs font-mono uppercase tracking-[0.12em] text-[#6B6B6B] hover:text-[#111111]"
-        >
-          Store <ArrowUpRight className="w-3.5 h-3.5" />
-        </Link>
+        <div className="flex items-center gap-3">
+          <Link
+            to="/"
+            className="inline-flex items-center gap-1 text-xs font-mono uppercase tracking-[0.12em] text-[#6B6B6B] hover:text-[#111111]"
+          >
+            Store <ArrowUpRight className="w-3.5 h-3.5" />
+          </Link>
+          <button
+            type="button"
+            onClick={handleLogout}
+            title="Sign Out"
+            className="inline-flex items-center gap-1 px-2.5 py-1 border border-[#E5E5E0] bg-white text-[11px] font-mono uppercase text-[#111111] hover:border-[#111111] cursor-pointer"
+          >
+            <LogOut className="w-3 h-3" /> Out
+          </button>
+        </div>
       </header>
 
       {/* Sidebar */}
@@ -138,6 +156,13 @@ export function AdminLayout() {
               Staff View
             </Link>
           </div>
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="w-full inline-flex items-center justify-center gap-2 py-2 border border-red-200 bg-red-50/40 text-red-700 hover:border-red-500 font-mono text-[11px] uppercase tracking-[0.12em] transition-colors cursor-pointer"
+          >
+            <LogOut className="w-3.5 h-3.5" /> Sign Out
+          </button>
         </div>
       </aside>
 

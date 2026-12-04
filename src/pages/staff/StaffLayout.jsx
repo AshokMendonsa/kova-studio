@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { NavLink, Outlet, Link } from 'react-router-dom';
+import { NavLink, Outlet, Link, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
   ShoppingBag,
@@ -75,8 +75,14 @@ const STAFF_NAV = [
 export function StaffLayout() {
   const user = useAuthStore((s) => s.user);
   const signOut = useAuthStore((s) => s.signOut);
+  const navigate = useNavigate();
   const staffTasks = useStoreData((s) => s.staffTasks) || [];
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  const handleLogout = async () => {
+    await signOut();
+    navigate('/staff/login', { replace: true });
+  };
 
   const hasPerm = (perm) => {
     if (!perm || user?.role === 'admin') return true;
@@ -105,12 +111,22 @@ export function StaffLayout() {
             Staff
           </span>
         </div>
-        <Link
-          to="/"
-          className="inline-flex items-center gap-1 text-xs font-mono uppercase tracking-[0.12em] text-[#6B6B6B]"
-        >
-          Store <ArrowUpRight className="w-3.5 h-3.5" />
-        </Link>
+        <div className="flex items-center gap-3">
+          <Link
+            to="/"
+            className="inline-flex items-center gap-1 text-xs font-mono uppercase tracking-[0.12em] text-[#6B6B6B]"
+          >
+            Store <ArrowUpRight className="w-3.5 h-3.5" />
+          </Link>
+          <button
+            type="button"
+            onClick={handleLogout}
+            title="Sign Out"
+            className="inline-flex items-center gap-1 px-2.5 py-1 border border-[#E5E5E0] bg-white text-[11px] font-mono uppercase text-[#111111] hover:border-[#111111] cursor-pointer"
+          >
+            <LogOut className="w-3 h-3" /> Out
+          </button>
+        </div>
       </header>
 
       {/* Sidebar */}
@@ -196,23 +212,22 @@ export function StaffLayout() {
             >
               Storefront
             </Link>
-            {user?.role === 'admin' ? (
+            {user?.role === 'admin' && (
               <Link
                 to="/admin"
                 className="flex-1 text-center py-2 border border-[#E5E5E0] hover:border-[#111111]"
               >
                 Admin
               </Link>
-            ) : (
-              <button
-                type="button"
-                onClick={signOut}
-                className="flex-1 inline-flex items-center justify-center gap-1 py-2 border border-[#E5E5E0] hover:border-[#111111] cursor-pointer"
-              >
-                <LogOut className="w-3 h-3" /> Sign Out
-              </button>
             )}
           </div>
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="w-full inline-flex items-center justify-center gap-2 py-2 border border-red-200 bg-red-50/40 text-red-700 hover:border-red-500 font-mono text-[11px] uppercase tracking-[0.12em] transition-colors cursor-pointer"
+          >
+            <LogOut className="w-3.5 h-3.5" /> Sign Out
+          </button>
         </div>
       </aside>
 
