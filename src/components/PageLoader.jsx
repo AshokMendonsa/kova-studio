@@ -16,12 +16,12 @@ export function PageLoader({ label = 'Loading Workspace' }) {
         <span className="absolute -top-[1px] -right-[1px] w-2 h-2 border-t-[1.5px] border-r-[1.5px] border-[#111111]" />
         <span className="absolute -bottom-[1px] -left-[1px] w-2 h-2 border-b-[1.5px] border-l-[1.5px] border-[#111111]" />
         <span className="absolute -bottom-[1px] -right-[1px] w-2 h-2 border-b-[1.5px] border-r-[1.5px] border-[#111111]" />
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <svg width="26" height="26" viewBox="0 0 32 32" fill="none" aria-hidden="true">
           <rect
-            x="3"
-            y="3"
-            width="4.2"
-            height="18"
+            x="6"
+            y="5"
+            width="5"
+            height="22"
             fill="#111111"
             style={{
               transformOrigin: 'bottom',
@@ -29,7 +29,7 @@ export function PageLoader({ label = 'Loading Workspace' }) {
             }}
           />
           <polygon
-            points="10.2,12 20.5,3 15.2,3 7.8,10.2 7.8,13.8 15.2,21 20.5,21"
+            points="12.5,14 20.8,5 26.2,5 16,16 26.2,27 20.8,27 12.5,18"
             fill="#111111"
             style={{
               animation: 'kovaChevronShift 520ms cubic-bezier(0.22, 1, 0.36, 1) infinite alternate',
