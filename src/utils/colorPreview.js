@@ -49,6 +49,22 @@ export function matchesColorCategory(product, colorCategoryId) {
  */
 export function getVariantPreviewStyle(variant) {
   const family = classifyVariantColor(variant);
+  if (variant?.image) {
+    const cleanBackdrop = {
+      white: '#F6F5F0',
+      silver: '#EAECEF',
+      sage: '#E6EDE8',
+      earth: '#EFE9DF',
+      black: '#EAE8E3',
+    }[family] || '#F4F3EF';
+    return {
+      imageStyle: {
+        transition: 'opacity 220ms ease',
+      },
+      backdropColor: cleanBackdrop,
+      tintStyle: null,
+    };
+  }
 
   switch (family) {
     case 'white':
@@ -540,6 +556,9 @@ export function resolveVariantImage(product, variantIdx = 0) {
 
   const variants = product?.variants || [];
   const activeVariant = variants[variantIdx] || variants[0];
+  if (activeVariant?.image) {
+    return activeVariant.image;
+  }
   const key = resolveSubjectPoolKey(product);
   const pool = FINISH_POOLS[key];
   if (pool && activeVariant) {

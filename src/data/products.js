@@ -1,4 +1,5 @@
 import { EXTRA_100_PRODUCTS } from './catalog100.js';
+import { CURATED_CATALOG_OVERRIDES } from './catalogCurated.js';
 
 export const INITIAL_CATEGORIES = [
   {
@@ -48,7 +49,7 @@ export const INITIAL_CATEGORIES = [
   },
 ];
 
-export const INITIAL_PRODUCTS = [
+const BASE_INITIAL_PRODUCTS = [
   {
     id: 'prod-01',
     slug: 'kova-monolith-gan-100w',
@@ -361,6 +362,15 @@ export const INITIAL_PRODUCTS = [
   },
   ...EXTRA_100_PRODUCTS,
 ];
+
+export const INITIAL_PRODUCTS = BASE_INITIAL_PRODUCTS.map((product) => {
+  const curated = CURATED_CATALOG_OVERRIDES[product.id];
+  if (!curated) return product;
+  return {
+    ...product,
+    ...curated,
+  };
+});
 
 export const INITIAL_COUPONS = [
   {
