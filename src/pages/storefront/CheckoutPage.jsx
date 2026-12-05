@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Link, useSearchParams, useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import {
   FileText,
   Lock,
@@ -27,6 +27,7 @@ import { SafeImage } from '../../components/SafeImage';
 import { GstInvoiceModal } from '../../components/GstInvoiceModal';
 import { PaymentTerminalModal } from '../../components/PaymentTerminalModal';
 import { StripePaymentModal } from '../../components/StripePaymentModal';
+import { PaymentFailedCard } from '../../components/PaymentFailedCard';
 
 const PENDING_STRIPE_KEY = 'kova_pending_stripe_order';
 const PENDING_STRIPE_INTENT_KEY = 'kova_pending_stripe_intent';
@@ -107,10 +108,12 @@ export function CheckoutPage() {
   const [couponInput, setCouponInput] = useState(appliedCouponCode || '');
   const [couponFeedback, setCouponFeedback] = useState('');
   const [paymentError, setPaymentError] = useState('');
+  const [failedPayment, setFailedPayment] = useState(null);
   const [processing, setProcessing] = useState(false);
   const [verifyingStripe, setVerifyingStripe] = useState(false);
   const [completedOrder, setCompletedOrder] = useState(null);
   const [showInvoice, setShowInvoice] = useState(false);
+  const paymentSectionRef = useRef(null);
 
   // Embedded Stripe Payment Element state (auto-fills billing name, email, phone & address)
   const [stripeModalState, setStripeModalState] = useState({
@@ -251,14 +254,31 @@ export function CheckoutPage() {
     storeSettings.enable_stripe ? 'stripe' : 'upi'
   );
 
+  const triggerPaymentFailure = ({ reason, gateway = 'Payment Gateway', reference = '' }) => {
+    const cleanReason =
+      reason || 'Transaction was declined or cancelled before completion. Please try again.';
+    setPaymentError(cleanReason);
+    setFailedPayment({
+      reason: cleanReason,
+      gateway,
+      reference,
+      amount: totals.totalAmount,
+    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   // Handle Stripe Checkout Session & PaymentIntent redirect verification
   useEffect(() => {
     const sessionId = searchParams.get('stripe_session_id');
     const paymentIntentId = searchParams.get('payment_intent');
+    const redirectStatus = searchParams.get('redirect_status');
     const cancelled = searchParams.get('stripe_cancelled');
 
     if (cancelled) {
-      setPaymentError('Stripe test payment was cancelled. You can retry or switch method.');
+      triggerPaymentFailure({
+        reason: 'Stripe test payment was cancelled. You can retry or switch payment method.',
+        gateway: 'Stripe Checkout',
+      });
       navigate('/checkout', { replace: true });
       return;
     }
@@ -269,6 +289,15 @@ export function CheckoutPage() {
         setVerifyingStripe(true);
         setPaymentError('');
         try {
+          if (redirectStatus === 'failed') {
+            const resp = await fetch(
+              `/api/stripe/verify-intent?payment_intent=${encodeURIComponent(paymentIntentId)}`
+            );
+            const data = await resp.json().catch(() => ({}));
+            throw new Error(
+              data.error || 'Stripe authentication failed or card was declined.'
+            );
+          }
           const resp = await fetch(
             `/api/stripe/verify-intent?payment_intent=${encodeURIComponent(paymentIntentId)}`
           );
@@ -298,9 +327,15 @@ export function CheckoutPage() {
           sessionStorage.removeItem(PENDING_STRIPE_INTENT_KEY);
           clearCart();
           setCompletedOrder(created);
+          setFailedPayment(null);
           navigate('/checkout', { replace: true });
         } catch (err) {
-          setPaymentError(err.message || 'Unable to verify Stripe PaymentIntent.');
+          triggerPaymentFailure({
+            reason: err.message || 'Unable to verify Stripe PaymentIntent.',
+            gateway: 'Stripe',
+            reference: paymentIntentId,
+          });
+          navigate('/checkout', { replace: true });
         } finally {
           setVerifyingStripe(false);
         }
@@ -345,9 +380,15 @@ export function CheckoutPage() {
         sessionStorage.removeItem(PENDING_STRIPE_KEY);
         clearCart();
         setCompletedOrder(created);
+        setFailedPayment(null);
         navigate('/checkout', { replace: true });
       } catch (err) {
-        setPaymentError(err.message || 'Unable to verify Stripe Checkout session.');
+        triggerPaymentFailure({
+          reason: err.message || 'Unable to verify Stripe Checkout session.',
+          gateway: 'Stripe Checkout',
+          reference: sessionId,
+        });
+        navigate('/checkout', { replace: true });
       } finally {
         setVerifyingStripe(false);
       }
@@ -547,7 +588,10 @@ export function CheckoutPage() {
       modal: {
         ondismiss: () => {
           setProcessing(false);
-          setPaymentError('Razorpay checkout closed before completion.');
+          triggerPaymentFailure({
+            reason: 'Razorpay checkout was closed before payment completed.',
+            gateway: 'Razorpay',
+          });
         },
       },
       handler: async (response) => {
@@ -571,9 +615,14 @@ export function CheckoutPage() {
           });
 
           clearCart();
+          setFailedPayment(null);
           setCompletedOrder(created);
         } catch (err) {
-          setPaymentError(err.message || 'Razorpay verification failed.');
+          triggerPaymentFailure({
+            reason: err.message || 'Razorpay verification failed.',
+            gateway: 'Razorpay',
+            reference: response?.razorpay_payment_id || '',
+          });
         } finally {
           setProcessing(false);
         }
@@ -582,15 +631,20 @@ export function CheckoutPage() {
 
     rzp.on('payment.failed', (resp) => {
       setProcessing(false);
-      setPaymentError(resp?.error?.description || 'Razorpay test payment failed.');
+      triggerPaymentFailure({
+        reason: resp?.error?.description || 'Razorpay test payment failed.',
+        gateway: 'Razorpay',
+        reference: resp?.error?.metadata?.payment_id || '',
+      });
     });
 
     rzp.open();
   };
 
   const handlePlaceOrder = async (e) => {
-    e.preventDefault();
+    if (e?.preventDefault) e.preventDefault();
     setPaymentError('');
+    setFailedPayment(null);
 
     const resolvedForm = fillMissingCheckoutFields(form);
     setForm(resolvedForm);
@@ -655,7 +709,10 @@ export function CheckoutPage() {
         gatewayOrderId,
       });
     } catch (err) {
-      setPaymentError(err.message || 'Payment gateway error.');
+      triggerPaymentFailure({
+        reason: err.message || 'Payment gateway error.',
+        gateway: selectedMethod.toUpperCase(),
+      });
       setProcessing(false);
     }
   };
@@ -923,6 +980,22 @@ export function CheckoutPage() {
         </span>
       </div>
 
+      <AnimatePresence>
+        {failedPayment && (
+          <PaymentFailedCard
+            failure={failedPayment}
+            onRetry={() => handlePlaceOrder()}
+            onSwitchMethod={() => {
+              paymentSectionRef.current?.scrollIntoView({
+                behavior: 'smooth',
+                block: 'center',
+              });
+            }}
+            onDismiss={() => setFailedPayment(null)}
+          />
+        )}
+      </AnimatePresence>
+
       <form
         onSubmit={handlePlaceOrder}
         noValidate
@@ -1137,7 +1210,11 @@ export function CheckoutPage() {
           </section>
 
           {/* Payment Gateway */}
-          <section className="bg-white border border-[#E5E5E0] p-6 space-y-4">
+          <section
+            ref={paymentSectionRef}
+            id="payment-method-section"
+            className="bg-white border border-[#E5E5E0] p-6 space-y-4"
+          >
             <div className="flex items-center justify-between">
               <h2 className="text-base font-semibold flex items-center gap-2">
                 <CreditCard className="w-4 h-4" /> 3. Payment Method
@@ -1428,6 +1505,17 @@ export function CheckoutPage() {
           });
           clearCart();
           setCompletedOrder(created);
+        }}
+        onFailure={(msg) => {
+          setStripeModalState((prev) => ({ ...prev, open: false }));
+          triggerPaymentFailure({
+            reason: msg,
+            gateway: 'Stripe Payment Element',
+          });
+          paymentSectionRef.current?.scrollIntoView({
+            behavior: 'smooth',
+            block: 'center',
+          });
         }}
         onFallbackHosted={async () => {
           const draft = stripeModalState.draftOrder;

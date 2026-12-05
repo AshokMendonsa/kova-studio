@@ -35,6 +35,7 @@ export function StripePaymentModal({
   storeName = 'KOVA Studio',
   onClose,
   onSuccess,
+  onFailure,
   onFallbackHosted,
 }) {
   const mountRef = useRef(null);
@@ -256,9 +257,25 @@ export function StripePaymentModal({
           </div>
 
           {errorMsg && (
-            <div className="p-3 bg-red-50 border border-red-200 text-red-700 flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0" />
-              <span>{errorMsg}</span>
+            <div className="p-3.5 bg-red-50 border border-red-300 text-red-800 space-y-2 kova-shake">
+              <div className="flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#991B1B]" />
+                <div className="flex-1">
+                  <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#991B1B] font-semibold">
+                    Payment Declined / Not Completed
+                  </p>
+                  <p className="mt-0.5">{errorMsg}</p>
+                </div>
+              </div>
+              {onFailure && (
+                <button
+                  type="button"
+                  onClick={() => onFailure(errorMsg)}
+                  className="px-3 py-1.5 bg-white border border-red-300 text-[#991B1B] font-mono text-[10px] uppercase tracking-[0.12em] hover:border-[#991B1B] cursor-pointer"
+                >
+                  Stay on Checkout &amp; Switch Method
+                </button>
+              )}
             </div>
           )}
 

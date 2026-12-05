@@ -306,6 +306,11 @@ export async function verifyStripePaymentIntent(paymentIntentId, env = process.e
       currency: json.currency,
       payment_method_types: json.payment_method_types || [],
       order_number: json.metadata?.order_number || '',
+      error:
+        json.status === 'succeeded'
+          ? undefined
+          : json.last_payment_error?.message ||
+            `Payment not completed (status: ${json.status}). You can retry or switch method.`,
     },
   };
 }
