@@ -281,21 +281,32 @@ export const useStoreData = create(
       hydrateFromSupabase: async () => {
         const remote = await fetchAllFromSupabase();
         if (!remote) return;
-        set((state) => ({
-          categories: remote.categories || state.categories,
-          brands: remote.brands || state.brands,
-          dealers: remote.dealers || state.dealers,
-          products: withCuratedProductImages(remote.products || state.products),
-          coupons: remote.coupons || state.coupons,
-          banners: remote.banners || state.banners,
-          storeSettings: remote.storeSettings || state.storeSettings,
-          orders: remote.orders,
-          users: remote.users,
-          activityLogs: remote.activityLogs,
-          staffTasks: remote.staffTasks ?? state.staffTasks,
-          supportTickets: remote.supportTickets ?? state.supportTickets,
-          supabaseHydrated: true,
-        }));
+        set((state) => {
+          const localByOrderNum = new Map(
+            (state.orders || []).map((o) => [o.order_number, o])
+          );
+          const mergedOrders = (remote.orders || []).map((o) => ({
+            ...o,
+            items: o.items?.length
+              ? o.items
+              : localByOrderNum.get(o.order_number)?.items || [],
+          }));
+          return {
+            categories: remote.categories || state.categories,
+            brands: remote.brands || state.brands,
+            dealers: remote.dealers || state.dealers,
+            products: withCuratedProductImages(remote.products || state.products),
+            coupons: remote.coupons || state.coupons,
+            banners: remote.banners || state.banners,
+            storeSettings: remote.storeSettings || state.storeSettings,
+            orders: mergedOrders,
+            users: remote.users,
+            activityLogs: remote.activityLogs,
+            staffTasks: remote.staffTasks ?? state.staffTasks,
+            supportTickets: remote.supportTickets ?? state.supportTickets,
+            supabaseHydrated: true,
+          };
+        });
       },
 
       clearPrivateDataOnLogout: () => {

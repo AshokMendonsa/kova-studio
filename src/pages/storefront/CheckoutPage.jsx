@@ -89,18 +89,16 @@ export function CheckoutPage() {
     };
   };
 
-  const [form, setForm] = useState(() =>
-    fillMissingCheckoutFields({
-      customer_name: user?.full_name || '',
-      customer_email: user?.email || '',
-      customer_phone: user?.phone || '',
-      line1: defaultAddr?.line1 || '',
-      city: defaultAddr?.city || '',
-      state: defaultAddr?.state || storeSettings.store_state || 'Karnataka',
-      pincode: defaultAddr?.pincode || '',
-      zone: defaultAddr?.zone || 'Metro',
-    })
-  );
+  const [form, setForm] = useState(() => ({
+    customer_name: user?.full_name || '',
+    customer_email: user?.email || '',
+    customer_phone: user?.phone || '',
+    line1: defaultAddr?.line1 || '',
+    city: defaultAddr?.city || '',
+    state: defaultAddr?.state || storeSettings.store_state || 'Karnataka',
+    pincode: defaultAddr?.pincode || '',
+    zone: defaultAddr?.zone || 'Metro',
+  }));
 
   const [shippingSpeed, setShippingSpeed] = useState('standard');
   const [upiVpa, setUpiVpa] = useState('success@upi');
@@ -655,12 +653,35 @@ export function CheckoutPage() {
     setPaymentError('');
     setFailedPayment(null);
 
-    const resolvedForm = fillMissingCheckoutFields(form);
-    setForm(resolvedForm);
+    const resolvedForm = {
+      ...form,
+      customer_name: form.customer_name?.trim() || '',
+      customer_email: form.customer_email?.trim() || '',
+      customer_phone: form.customer_phone?.trim() || '',
+      line1: form.line1?.trim() || '',
+      city: form.city?.trim() || '',
+      pincode: form.pincode?.trim() || '',
+    };
+
+    if (!resolvedForm.customer_name) {
+      triggerPaymentFailure({
+        reason: 'Please enter your full name before proceeding to payment.',
+        gateway: 'Checkout Details',
+      });
+      return;
+    }
 
     if (!resolvedForm.customer_email.includes('@')) {
       triggerPaymentFailure({
         reason: 'Please enter a valid email address before proceeding to payment.',
+        gateway: 'Checkout Details',
+      });
+      return;
+    }
+
+    if (!resolvedForm.line1 || !resolvedForm.city) {
+      triggerPaymentFailure({
+        reason: 'Please enter your street address and city before proceeding to payment.',
         gateway: 'Checkout Details',
       });
       return;

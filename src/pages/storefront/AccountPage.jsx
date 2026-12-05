@@ -666,17 +666,48 @@ export function AccountPage() {
                           </div>
                         </div>
 
-                        <div className="space-y-1.5 text-xs text-[#6B6B6B]">
-                          {(order.items || []).map((item, idx) => (
-                            <div key={idx} className="flex justify-between">
-                              <span>
-                                {item.quantity}× {item.product_name} ({item.variant_name})
-                              </span>
-                              <span className="font-mono text-[#111111]">
-                                {formatINR(item.line_total)}
-                              </span>
-                            </div>
-                          ))}
+                        <div className="space-y-2 text-xs text-[#6B6B6B]">
+                          {(order.items || []).length === 0 ? (
+                            <p className="font-mono text-[11px] text-[#6B6B6B]">
+                              Order recorded ({order.invoice_number || order.order_number}).
+                            </p>
+                          ) : (
+                            (order.items || []).map((item, idx) => {
+                              const matchedProd = products.find(
+                                (p) =>
+                                  p.id === item.product_id ||
+                                  p.sku === item.sku ||
+                                  p.name === item.product_name
+                              );
+                              const thumb = matchedProd?.images?.[0] || item.image || '';
+                              return (
+                                <div key={idx} className="flex items-center justify-between gap-3">
+                                  <div className="flex items-center gap-2.5 min-w-0">
+                                    {thumb && (
+                                      <img
+                                        src={thumb}
+                                        alt={item.product_name}
+                                        className="w-9 h-10 object-cover border border-[#E5E5E0] shrink-0 bg-[#F9F8F6]"
+                                      />
+                                    )}
+                                    <div className="min-w-0">
+                                      <p className="text-[#111111] font-medium truncate">
+                                        {item.quantity}× {item.product_name}
+                                      </p>
+                                      {item.variant_name && (
+                                        <p className="font-mono text-[10px] text-[#6B6B6B]">
+                                          {item.variant_name}
+                                        </p>
+                                      )}
+                                    </div>
+                                  </div>
+                                  <span className="font-mono text-[#111111] shrink-0">
+                                    {formatINR(item.line_total ?? Number(item.unit_price || 0) * Number(item.quantity || 1))}
+                                  </span>
+                                </div>
+                              );
+                            })
+                          )}
                         </div>
                       </div>
                     ))}
