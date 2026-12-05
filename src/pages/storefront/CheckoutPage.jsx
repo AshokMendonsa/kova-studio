@@ -254,9 +254,18 @@ export function CheckoutPage() {
     storeSettings.enable_stripe ? 'stripe' : 'upi'
   );
 
+  const normalizeFailureReason = (raw = '') => {
+    const msg = String(raw || '').trim();
+    if (/did not approve the PaymentIntent|authentication|requires_payment_method/i.test(msg)) {
+      return 'Payment approval was declined or cancelled during authorization. You can retry or switch to another payment method below.';
+    }
+    return (
+      msg || 'Transaction was declined or cancelled before completion. Please try again.'
+    );
+  };
+
   const triggerPaymentFailure = ({ reason, gateway = 'Payment Gateway', reference = '' }) => {
-    const cleanReason =
-      reason || 'Transaction was declined or cancelled before completion. Please try again.';
+    const cleanReason = normalizeFailureReason(reason);
     setPaymentError(cleanReason);
     setFailedPayment({
       reason: cleanReason,
@@ -650,12 +659,18 @@ export function CheckoutPage() {
     setForm(resolvedForm);
 
     if (!resolvedForm.customer_email.includes('@')) {
-      setPaymentError('Please enter a valid email address.');
+      triggerPaymentFailure({
+        reason: 'Please enter a valid email address before proceeding to payment.',
+        gateway: 'Checkout Details',
+      });
       return;
     }
 
     if (!/^\d{6}$/.test(resolvedForm.pincode.trim())) {
-      setPaymentError('Please enter a valid 6-digit Indian pincode.');
+      triggerPaymentFailure({
+        reason: 'Please enter a valid 6-digit Indian pincode before proceeding to payment.',
+        gateway: 'Checkout Details',
+      });
       return;
     }
 
@@ -664,7 +679,10 @@ export function CheckoutPage() {
       : availableMethods[0]?.id;
 
     if (!selectedMethod) {
-      setPaymentError('No payment method selected.');
+      triggerPaymentFailure({
+        reason: 'Please select a payment method to complete settlement.',
+        gateway: 'Payment Method',
+      });
       return;
     }
 
@@ -1338,11 +1356,6 @@ export function CheckoutPage() {
               </div>
             )}
 
-            {paymentError && (
-              <div className="p-3 bg-red-50 border border-red-200 text-red-700">
-                {paymentError}
-              </div>
-            )}
           </section>
         </div>
 
