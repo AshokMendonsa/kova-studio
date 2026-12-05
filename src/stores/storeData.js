@@ -10,9 +10,12 @@ import {
 } from '../data/products';
 import { resolveMatchedProductImages } from '../utils/colorPreview';
 
-const INITIAL_PRODUCT_CURATION = new Map(
-  INITIAL_PRODUCTS.map((p) => [p.id, p])
-);
+const INITIAL_PRODUCT_CURATION = new Map();
+INITIAL_PRODUCTS.forEach((p) => {
+  if (p.id) INITIAL_PRODUCT_CURATION.set(p.id, p);
+  if (p.sku) INITIAL_PRODUCT_CURATION.set(p.sku, p);
+  if (p.slug) INITIAL_PRODUCT_CURATION.set(p.slug, p);
+});
 
 function withCuratedProductImages(products = []) {
   return products.map((p, idx) => {
@@ -22,7 +25,10 @@ function withCuratedProductImages(products = []) {
       (firstImg.startsWith('data:') || firstImg.includes('supabase.co/storage'));
     if (isCustomUpload) return p;
 
-    const curated = INITIAL_PRODUCT_CURATION.get(p.id);
+    const curated =
+      INITIAL_PRODUCT_CURATION.get(p.id) ||
+      INITIAL_PRODUCT_CURATION.get(p.sku) ||
+      INITIAL_PRODUCT_CURATION.get(p.slug);
     if (curated) {
       return {
         ...p,
@@ -990,7 +996,7 @@ export const useStoreData = create(
     }),
     {
       name: 'kova-store-data',
-      version: 7,
+      version: 8,
       migrate: (persistedState) => {
         if (!persistedState) return persistedState;
         const existingIds = new Set((persistedState.products || []).map((p) => p.id));
