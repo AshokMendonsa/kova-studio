@@ -130,34 +130,43 @@ export function QuickViewModal({ product, initialVariantIdx = 0, onClose }) {
 
             <p className="text-xs text-[#6B6B6B] leading-relaxed">{product.description}</p>
 
-            {/* Variants */}
+            {/* Finish / Variants */}
             <div className="space-y-2 pt-2 border-t border-[#E5E5E0]">
-              <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#6B6B6B]">
-                Finish: <span className="text-[#111111] font-medium">{activeVariant.name}</span>
-              </p>
-              <div className="flex flex-wrap gap-2">
-                {variants.map((v, idx) => {
-                  const selected = idx === variantIdx;
-                  return (
-                    <button
-                      key={`${v.name}-${idx}`}
-                      type="button"
-                      onClick={() => setVariantIdx(idx)}
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 border text-[11px] font-mono cursor-pointer transition-colors ${
-                        selected
-                          ? 'bg-[#111111] text-white border-[#111111]'
-                          : 'bg-white border-[#E5E5E0] text-[#111111] hover:border-[#111111]'
-                      }`}
-                    >
-                      <span
-                        className="w-2.5 h-2.5 rounded-full border border-black/20"
-                        style={{ backgroundColor: v.hex || '#111111' }}
-                      />
-                      <span>{v.name}</span>
-                    </button>
-                  );
-                })}
+              <div className="flex items-center justify-between gap-2">
+                <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#6B6B6B]">
+                  Finish: <span className="text-[#111111] font-medium">{activeVariant.name}</span>
+                </p>
+                {variants.length <= 1 && (
+                  <span className="font-mono text-[9px] uppercase tracking-[0.1em] text-[#6B6B6B]">
+                    Sold Separately
+                  </span>
+                )}
               </div>
+              {variants.length > 1 && (
+                <div className="flex flex-wrap gap-2">
+                  {variants.map((v, idx) => {
+                    const selected = idx === variantIdx;
+                    return (
+                      <button
+                        key={`${v.name}-${idx}`}
+                        type="button"
+                        onClick={() => setVariantIdx(idx)}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 border text-[11px] font-mono cursor-pointer transition-colors ${
+                          selected
+                            ? 'bg-[#111111] text-white border-[#111111]'
+                            : 'bg-white border-[#E5E5E0] text-[#111111] hover:border-[#111111]'
+                        }`}
+                      >
+                        <span
+                          className="w-2.5 h-2.5 rounded-full border border-black/20"
+                          style={{ backgroundColor: v.hex || '#111111' }}
+                        />
+                        <span>{v.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             {/* Materials & Key Specs */}

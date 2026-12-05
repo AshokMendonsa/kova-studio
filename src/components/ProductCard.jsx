@@ -195,36 +195,48 @@ export function ProductCard({ product, activeColorFilter = 'all', onQuickView })
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E5E5E0]">
-          {/* Interactive Color Swatches */}
-          <div className="flex items-center gap-1.5 min-w-0" role="radiogroup" aria-label={`Select ${product.name} finish`}>
-            {variants.slice(0, 4).map((v, idx) => {
-              const isSelected = selectedVariantIdx === idx;
-              return (
-                <button
-                  key={`${v.name}-${idx}`}
-                  type="button"
-                  title={v.name}
-                  aria-label={v.name}
-                  aria-checked={isSelected}
-                  role="radio"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    setSelectedVariantIdx(idx);
-                  }}
-                  className={`w-3.5 h-3.5 rounded-full border cursor-pointer transition-all shrink-0 ${
-                    isSelected
-                      ? 'border-[#111111] ring-1 ring-[#111111] ring-offset-1 scale-110'
-                      : 'border-[#111111]/25 hover:border-[#111111]'
-                  }`}
-                  style={{ backgroundColor: v.hex || '#111111' }}
-                />
-              );
-            })}
-            <span className="hidden sm:inline font-mono text-[10px] text-[#6B6B6B] ml-1 truncate max-w-[80px]">
-              {activeVariant.name}
-            </span>
-          </div>
+          {/* Single Finish Label (or Interactive Swatches only for multi-variant custom items) */}
+          {variants.length > 1 ? (
+            <div className="flex items-center gap-1.5 min-w-0" role="radiogroup" aria-label={`Select ${product.name} finish`}>
+              {variants.slice(0, 4).map((v, idx) => {
+                const isSelected = selectedVariantIdx === idx;
+                return (
+                  <button
+                    key={`${v.name}-${idx}`}
+                    type="button"
+                    title={v.name}
+                    aria-label={v.name}
+                    aria-checked={isSelected}
+                    role="radio"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setSelectedVariantIdx(idx);
+                    }}
+                    className={`w-3.5 h-3.5 rounded-full border cursor-pointer transition-all shrink-0 ${
+                      isSelected
+                        ? 'border-[#111111] ring-1 ring-[#111111] ring-offset-1 scale-110'
+                        : 'border-[#111111]/25 hover:border-[#111111]'
+                    }`}
+                    style={{ backgroundColor: v.hex || '#111111' }}
+                  />
+                );
+              })}
+              <span className="hidden sm:inline font-mono text-[10px] text-[#6B6B6B] ml-1 truncate max-w-[80px]">
+                {activeVariant.name}
+              </span>
+            </div>
+          ) : (
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span
+                className="w-2.5 h-2.5 rounded-full border border-[#111111]/25 shrink-0"
+                style={{ backgroundColor: activeVariant.hex || '#111111' }}
+              />
+              <span className="font-mono text-[10px] text-[#6B6B6B] truncate max-w-[115px]">
+                {activeVariant.name}
+              </span>
+            </div>
+          )}
 
           <motion.button
             type="button"
