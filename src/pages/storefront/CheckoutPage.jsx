@@ -100,6 +100,28 @@ export function CheckoutPage() {
     zone: defaultAddr?.zone || 'Metro',
   }));
 
+  // Reset checkout form cleanly when active user account changes (login/logout/switch)
+  const prevUserIdRef = useRef(user?.id || null);
+  useEffect(() => {
+    const nextId = user?.id || null;
+    if (prevUserIdRef.current === nextId) return;
+    prevUserIdRef.current = nextId;
+    const addr = user?.addresses?.[0];
+    setForm({
+      customer_name: user?.full_name || '',
+      customer_email: user?.email || '',
+      customer_phone: user?.phone || '',
+      line1: addr?.line1 || '',
+      city: addr?.city || '',
+      state: addr?.state || storeSettings.store_state || 'Karnataka',
+      pincode: addr?.pincode || '',
+      zone: addr?.zone || 'Metro',
+    });
+    setFailedPayment(null);
+    setPaymentError('');
+    setCouponInput(appliedCouponCode || '');
+  }, [user, storeSettings.store_state, appliedCouponCode]);
+
   const [shippingSpeed, setShippingSpeed] = useState('standard');
   const [upiVpa, setUpiVpa] = useState('success@upi');
   const [copiedTestInfo, setCopiedTestInfo] = useState('');

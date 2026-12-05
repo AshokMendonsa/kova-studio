@@ -4,6 +4,7 @@ import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { syncProfileDetails } from '../lib/supabaseSync';
 import { useStoreData, setStoreActor } from './storeData';
 import { useUserPrefsStore } from './userPrefsStore';
+import { useCartStore } from './cartStore';
 import { INITIAL_USERS } from '../data/products';
 
 const DEFAULT_PERMS = {
@@ -18,18 +19,39 @@ const DEFAULT_PERMS = {
 
 let authListenerBound = false;
 
+function clearTransientCheckoutDrafts() {
+  try {
+    sessionStorage.removeItem('kova_pending_stripe_order');
+    sessionStorage.removeItem('kova_pending_stripe_intent');
+  } catch {
+    // Ignore storage access restrictions
+  }
+}
+
+function syncUserScopedEnvironment(profile, sessionUser = null, previousUserId = null) {
+  const nextUserId = profile?.id || null;
+  if (previousUserId !== nextUserId) {
+    clearTransientCheckoutDrafts();
+  }
+  setStoreActor(profile || null);
+  useCartStore.getState().switchOwner(nextUserId);
+  if (sessionUser) {
+    useUserPrefsStore.getState().hydrateFromSessionUser(sessionUser);
+  } else {
+    useUserPrefsStore.getState().switchOwner(nextUserId, null);
+  }
+}
+
 function purgeClientSessionStorage() {
   try {
     localStorage.removeItem('kova-auth-storage');
     localStorage.removeItem('kova-store-data');
-    localStorage.removeItem('kova-user-prefs');
     for (const key of Object.keys(localStorage)) {
       if (key.startsWith('sb-') || key.includes('supabase.auth')) {
         localStorage.removeItem(key);
       }
     }
-    sessionStorage.removeItem('kova_pending_stripe_order');
-    sessionStorage.removeItem('kova_pending_stripe_intent');
+    clearTransientCheckoutDrafts();
     for (const key of Object.keys(sessionStorage)) {
       if (key.startsWith('sb-') || key.includes('supabase.auth')) {
         sessionStorage.removeItem(key);
@@ -125,6 +147,7 @@ export const useAuthStore = create(
               purgeClientSessionStorage();
               setStoreActor(null);
               useStoreData.getState().clearPrivateDataOnLogout();
+              useCartStore.getState().resetOnSignOut();
               useUserPrefsStore.getState().resetOnSignOut();
               set({
                 user: null,
@@ -144,8 +167,9 @@ export const useAuthStore = create(
               session?.user &&
               (event === 'SIGNED_IN' || event === 'USER_UPDATED' || event === 'PASSWORD_RECOVERY')
             ) {
+              const prevId = get().user?.id || null;
               const profile = await fetchProfileForSession(session.user);
-              setStoreActor(profile);
+              syncUserScopedEnvironment(profile, session.user, prevId);
               set((state) => ({
                 user: profile,
                 authError: null,
@@ -157,7 +181,6 @@ export const useAuthStore = create(
                     ? 'Email confirmed! Your account is now active.'
                     : state.authMessage,
               }));
-              useUserPrefsStore.getState().hydrateFromSessionUser(session.user);
               useStoreData.getState().hydrateFromSupabase();
             }
           });
@@ -187,18 +210,21 @@ export const useAuthStore = create(
         }
 
         if (!session?.user) {
+          useCartStore.getState().switchOwner(null);
+          useUserPrefsStore.getState().switchOwner(null, null);
           if (get().user) {
             purgeClientSessionStorage();
             useStoreData.getState().clearPrivateDataOnLogout();
+            useCartStore.getState().resetOnSignOut();
             useUserPrefsStore.getState().resetOnSignOut();
             set({ user: null, pendingConfirmationEmail: null, recoveryMode: false });
           }
           return;
         }
 
+        const prevId = get().user?.id || null;
         const profile = await fetchProfileForSession(session.user);
-        setStoreActor(profile);
-        useUserPrefsStore.getState().hydrateFromSessionUser(session.user);
+        syncUserScopedEnvironment(profile, session.user, prevId);
         set({
           user: profile,
           pendingConfirmationEmail: null,
@@ -235,9 +261,9 @@ export const useAuthStore = create(
             });
             return { ok: false, error: parsed.message };
           }
+          const prevId = get().user?.id || null;
           const userObj = await fetchProfileForSession(data.user);
-          setStoreActor(userObj);
-          useUserPrefsStore.getState().hydrateFromSessionUser(data.user);
+          syncUserScopedEnvironment(userObj, data.user, prevId);
           set({
             user: userObj,
             loading: false,
@@ -250,7 +276,7 @@ export const useAuthStore = create(
 
         const found = INITIAL_USERS.find((u) => u.email.toLowerCase() === cleanEmail);
         if (found) {
-          setStoreActor(found);
+          syncUserScopedEnvironment(found, null, get().user?.id || null);
           set({ user: found, loading: false });
           return { ok: true, user: found };
         }
@@ -306,6 +332,7 @@ export const useAuthStore = create(
           }
 
           const userObj = await fetchProfileForSession(data.user);
+          syncUserScopedEnvironment(userObj, data.user, get().user?.id || null);
           set({
             user: userObj,
             loading: false,
@@ -326,6 +353,7 @@ export const useAuthStore = create(
           addresses: [],
           created_at: new Date().toISOString(),
         };
+        syncUserScopedEnvironment(newUser, null, get().user?.id || null);
         set({ user: newUser, loading: false });
         return { ok: true, user: newUser };
       },
@@ -411,6 +439,7 @@ export const useAuthStore = create(
           purgeClientSessionStorage();
           setStoreActor(null);
           useStoreData.getState().clearPrivateDataOnLogout();
+          useCartStore.getState().resetOnSignOut();
           useUserPrefsStore.getState().resetOnSignOut();
           set({
             user: null,
@@ -426,7 +455,7 @@ export const useAuthStore = create(
 
       switchDemoAccount: (userProfile) => {
         if (isSupabaseConfigured) return;
-        setStoreActor(userProfile);
+        syncUserScopedEnvironment(userProfile, null, get().user?.id || null);
         set({ user: userProfile, authError: null, authMessage: null });
       },
 

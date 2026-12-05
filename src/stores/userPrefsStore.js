@@ -2,6 +2,8 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 
+const GUEST_KEY = 'guest';
+
 export const DEFAULT_USER_PREFS = {
   preferredFinish: 'all', // 'all' | 'black' | 'silver' | 'white' | 'earth' | 'sage'
   taxDisplay: 'incl', // 'incl' | 'excl'
@@ -13,6 +15,13 @@ export const DEFAULT_USER_PREFS = {
   companyName: '',
   gstin: '',
 };
+
+const EMPTY_PREFS_BUCKET = () => ({
+  prefs: { ...DEFAULT_USER_PREFS },
+  savedIds: [],
+  compareIds: [],
+  recentIds: [],
+});
 
 let syncTimer = null;
 
@@ -36,94 +45,168 @@ function pushPrefsToSupabase(payload) {
 
 export const useUserPrefsStore = create(
   persist(
-    (set, get) => ({
-      prefs: { ...DEFAULT_USER_PREFS },
-      savedIds: [],
-      compareIds: [],
-      recentIds: [],
+    (set, get) => {
+      const saveActiveSlice = (patch) => {
+        const key = get().ownerKey || GUEST_KEY;
+        const currentBucket = get().byOwner?.[key] || EMPTY_PREFS_BUCKET();
+        const nextBucket = {
+          prefs: patch.prefs ?? currentBucket.prefs ?? get().prefs,
+          savedIds: patch.savedIds ?? currentBucket.savedIds ?? get().savedIds,
+          compareIds: patch.compareIds ?? currentBucket.compareIds ?? get().compareIds,
+          recentIds: patch.recentIds ?? currentBucket.recentIds ?? get().recentIds,
+        };
+        return {
+          ...nextBucket,
+          byOwner: {
+            ...(get().byOwner || {}),
+            [key]: nextBucket,
+          },
+        };
+      };
 
-      updatePrefs: (patch) => {
-        const nextPrefs = { ...get().prefs, ...patch };
-        set({ prefs: nextPrefs });
-        pushPrefsToSupabase({
-          prefs: nextPrefs,
-          savedIds: get().savedIds,
-        });
-      },
+      return {
+        ownerKey: GUEST_KEY,
+        byOwner: { [GUEST_KEY]: EMPTY_PREFS_BUCKET() },
+        prefs: { ...DEFAULT_USER_PREFS },
+        savedIds: [],
+        compareIds: [],
+        recentIds: [],
 
-      toggleSaved: (productId) => {
-        if (!productId) return false;
-        const current = get().savedIds;
-        const exists = current.includes(productId);
-        const nextSaved = exists
-          ? current.filter((id) => id !== productId)
-          : [productId, ...current].slice(0, 60);
-        set({ savedIds: nextSaved });
-        pushPrefsToSupabase({
-          prefs: get().prefs,
-          savedIds: nextSaved,
-        });
-        return !exists;
-      },
+        updatePrefs: (patch) => {
+          const nextPrefs = { ...get().prefs, ...patch };
+          set(saveActiveSlice({ prefs: nextPrefs }));
+          if (get().ownerKey !== GUEST_KEY) {
+            pushPrefsToSupabase({
+              prefs: nextPrefs,
+              savedIds: get().savedIds,
+            });
+          }
+        },
 
-      clearSaved: () => {
-        set({ savedIds: [] });
-        pushPrefsToSupabase({ prefs: get().prefs, savedIds: [] });
-      },
+        toggleSaved: (productId) => {
+          if (!productId) return false;
+          const current = get().savedIds;
+          const exists = current.includes(productId);
+          const nextSaved = exists
+            ? current.filter((id) => id !== productId)
+            : [productId, ...current].slice(0, 60);
+          set(saveActiveSlice({ savedIds: nextSaved }));
+          if (get().ownerKey !== GUEST_KEY) {
+            pushPrefsToSupabase({
+              prefs: get().prefs,
+              savedIds: nextSaved,
+            });
+          }
+          return !exists;
+        },
 
-      toggleCompare: (productId) => {
-        if (!productId) return { ok: false };
-        const current = get().compareIds;
-        if (current.includes(productId)) {
-          set({ compareIds: current.filter((id) => id !== productId) });
-          return { ok: true, added: false };
-        }
-        if (current.length >= 3) {
-          // Rotate oldest out cleanly so user never hits a dead-end
-          set({ compareIds: [...current.slice(1), productId] });
-          return { ok: true, added: true, rotated: true };
-        }
-        set({ compareIds: [...current, productId] });
-        return { ok: true, added: true };
-      },
+        clearSaved: () => {
+          set(saveActiveSlice({ savedIds: [] }));
+          if (get().ownerKey !== GUEST_KEY) {
+            pushPrefsToSupabase({ prefs: get().prefs, savedIds: [] });
+          }
+        },
 
-      removeCompare: (productId) =>
-        set({ compareIds: get().compareIds.filter((id) => id !== productId) }),
+        toggleCompare: (productId) => {
+          if (!productId) return { ok: false };
+          const current = get().compareIds;
+          if (current.includes(productId)) {
+            set(saveActiveSlice({ compareIds: current.filter((id) => id !== productId) }));
+            return { ok: true, added: false };
+          }
+          if (current.length >= 3) {
+            // Rotate oldest out cleanly so user never hits a dead-end
+            set(saveActiveSlice({ compareIds: [...current.slice(1), productId] }));
+            return { ok: true, added: true, rotated: true };
+          }
+          set(saveActiveSlice({ compareIds: [...current, productId] }));
+          return { ok: true, added: true };
+        },
 
-      clearCompare: () => set({ compareIds: [] }),
+        removeCompare: (productId) =>
+          set(
+            saveActiveSlice({
+              compareIds: get().compareIds.filter((id) => id !== productId),
+            })
+          ),
 
-      recordRecentView: (productId) => {
-        if (!productId) return;
-        const next = [productId, ...get().recentIds.filter((id) => id !== productId)].slice(
-          0,
-          8
-        );
-        set({ recentIds: next });
-      },
+        clearCompare: () => set(saveActiveSlice({ compareIds: [] })),
 
-      hydrateFromSessionUser: (sessionUser) => {
-        const remote = sessionUser?.user_metadata?.kova_prefs;
-        if (!remote || typeof remote !== 'object') return;
-        set((state) => ({
-          prefs: { ...DEFAULT_USER_PREFS, ...state.prefs, ...(remote.prefs || {}) },
-          savedIds: Array.isArray(remote.savedIds)
-            ? Array.from(new Set([...remote.savedIds, ...state.savedIds])).slice(0, 60)
-            : state.savedIds,
-        }));
-      },
+        recordRecentView: (productId) => {
+          if (!productId) return;
+          const next = [productId, ...get().recentIds.filter((id) => id !== productId)].slice(
+            0,
+            8
+          );
+          set(saveActiveSlice({ recentIds: next }));
+        },
 
-      resetOnSignOut: () => {
-        if (syncTimer) clearTimeout(syncTimer);
-        set({
-          prefs: { ...DEFAULT_USER_PREFS },
-          savedIds: [],
-          compareIds: [],
-          recentIds: [],
-        });
-      },
-    }),
+        /**
+         * Isolates preferences, saved wishlist, compare tray, and recent history per account.
+         * Never carries logged-out guest items into an authenticated account.
+         */
+        switchOwner: (userId, sessionUser = null) => {
+          const nextKey = userId || GUEST_KEY;
+          const buckets = { ...(get().byOwner || {}) };
+          const base = buckets[nextKey] || EMPTY_PREFS_BUCKET();
+          const remote = sessionUser?.user_metadata?.kova_prefs;
+
+          const resolvedSlice = {
+            prefs:
+              remote && typeof remote === 'object'
+                ? { ...DEFAULT_USER_PREFS, ...(base.prefs || {}), ...(remote.prefs || {}) }
+                : { ...DEFAULT_USER_PREFS, ...(base.prefs || {}) },
+            savedIds: Array.isArray(remote?.savedIds)
+              ? remote.savedIds.slice(0, 60)
+              : Array.isArray(base.savedIds)
+              ? base.savedIds
+              : [],
+            compareIds: Array.isArray(base.compareIds) ? base.compareIds : [],
+            recentIds: Array.isArray(base.recentIds) ? base.recentIds : [],
+          };
+
+          buckets[nextKey] = resolvedSlice;
+          set({
+            ownerKey: nextKey,
+            byOwner: buckets,
+            ...resolvedSlice,
+          });
+        },
+
+        hydrateFromSessionUser: (sessionUser) => {
+          if (!sessionUser?.id) return;
+          get().switchOwner(sessionUser.id, sessionUser);
+        },
+
+        resetOnSignOut: () => {
+          if (syncTimer) clearTimeout(syncTimer);
+          const buckets = { ...(get().byOwner || {}) };
+          const guestClean = EMPTY_PREFS_BUCKET();
+          buckets[GUEST_KEY] = guestClean;
+          set({
+            ownerKey: GUEST_KEY,
+            byOwner: buckets,
+            ...guestClean,
+          });
+        },
+      };
+    },
     {
       name: 'kova-user-prefs',
+      version: 2,
+      migrate: () => ({
+        ownerKey: GUEST_KEY,
+        byOwner: { [GUEST_KEY]: EMPTY_PREFS_BUCKET() },
+        ...EMPTY_PREFS_BUCKET(),
+      }),
+      partialize: (state) => ({
+        ownerKey: state.ownerKey,
+        byOwner: state.byOwner,
+        prefs: state.prefs,
+        savedIds: state.savedIds,
+        compareIds: state.compareIds,
+        recentIds: state.recentIds,
+      }),
     }
   )
 );
