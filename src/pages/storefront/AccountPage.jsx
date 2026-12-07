@@ -44,6 +44,8 @@ export function AccountPage() {
   const signIn = useAuthStore((s) => s.signIn);
   const signUp = useAuthStore((s) => s.signUp);
   const signInWithOAuth = useAuthStore((s) => s.signInWithOAuth);
+  const oauthProviders = useAuthStore((s) => s.oauthProviders);
+  const loadOAuthProviders = useAuthStore((s) => s.loadOAuthProviders);
   const resendConfirmation = useAuthStore((s) => s.resendConfirmation);
   const clearPendingConfirmation = useAuthStore((s) => s.clearPendingConfirmation);
   const requestPasswordReset = useAuthStore((s) => s.requestPasswordReset);
@@ -233,6 +235,14 @@ export function AccountPage() {
     .filter(Boolean);
 
   const totalSpent = myOrders.reduce((sum, o) => sum + Number(o.total_amount || 0), 0);
+
+  useEffect(() => {
+    if (isSupabaseConfigured && !user) {
+      loadOAuthProviders();
+    }
+  }, [user, loadOAuthProviders]);
+
+  const msDisabled = Boolean(oauthProviders?.checked && oauthProviders.external?.azure === false);
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 space-y-10">
@@ -496,7 +506,16 @@ export function AccountPage() {
                   type="button"
                   disabled={loading}
                   onClick={() => signInWithOAuth('azure')}
-                  className="inline-flex items-center justify-center gap-2 px-3 py-2.5 border border-[#E5E5E0] bg-white hover:border-[#111111] transition-colors text-xs font-medium cursor-pointer disabled:opacity-50"
+                  title={
+                    msDisabled
+                      ? 'Outlook / Microsoft sign-in is not configured on this workspace'
+                      : 'Continue with Outlook / Microsoft'
+                  }
+                  className={`inline-flex items-center justify-center gap-2 px-3 py-2.5 border transition-colors text-xs font-medium cursor-pointer disabled:opacity-50 ${
+                    msDisabled
+                      ? 'border-[#E5E5E0] bg-[#F9F8F6] text-[#6B6B6B] hover:border-[#6B6B6B]'
+                      : 'border-[#E5E5E0] bg-white hover:border-[#111111]'
+                  }`}
                 >
                   <svg className="w-4 h-4 shrink-0" viewBox="0 0 23 23" aria-hidden="true">
                     <path fill="#F35325" d="M1 1h10v10H1z" />
@@ -505,6 +524,11 @@ export function AccountPage() {
                     <path fill="#FFBA08" d="M12 12h10v10H12z" />
                   </svg>
                   <span>Outlook</span>
+                  {msDisabled && (
+                    <span className="font-mono text-[9px] uppercase text-[#6B6B6B] border border-[#E5E5E0] px-1">
+                      Soon
+                    </span>
+                  )}
                 </button>
 
                 <button

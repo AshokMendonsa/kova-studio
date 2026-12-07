@@ -1,6 +1,11 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import {
+  supabase,
+  supabaseUrl,
+  isSupabaseConfigured,
+  getEnabledOAuthProviders,
+} from '../lib/supabase';
 import { syncProfileDetails } from '../lib/supabaseSync';
 import { useStoreData, setStoreActor } from './storeData';
 import { useUserPrefsStore } from './userPrefsStore';
@@ -129,6 +134,13 @@ export const useAuthStore = create(
       pendingConfirmationEmail: null,
       resendCooldownUntil: 0,
       recoveryMode: false,
+      oauthProviders: { checked: false, external: {} },
+
+      loadOAuthProviders: async () => {
+        const res = await getEnabledOAuthProviders();
+        set({ oauthProviders: res });
+        return res;
+      },
 
       initAuth: async () => {
         if (!isSupabaseConfigured || !supabase) return;
@@ -441,6 +453,22 @@ export const useAuthStore = create(
           return { ok: false, error: msg };
         }
         set({ loading: true, authError: null, authMessage: null });
+
+        const status = await getEnabledOAuthProviders(true);
+        set({ oauthProviders: status });
+
+        if (status.checked && status.external?.[provider] === false) {
+          const callbackUrl = `${supabaseUrl.replace(/\/+$/, '')}/auth/v1/callback`;
+          const msg =
+            provider === 'azure'
+              ? 'Microsoft / Outlook sign-in is not configured on this store yet. Please continue with Google, GitHub, or Email.'
+              : `${
+                  provider === 'google' ? 'Google' : 'GitHub'
+                } sign-in is not enabled in Supabase yet. Enable it in Supabase -> Authentication -> Providers using callback ${callbackUrl}.`;
+          set({ loading: false, authError: msg });
+          return { ok: false, error: msg };
+        }
+
         const options = {
           redirectTo: buildAppUrl('/account'),
         };
