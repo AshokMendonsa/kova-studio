@@ -3,6 +3,7 @@ import { FileText, Eye } from 'lucide-react';
 import { useStoreData } from '../../stores/storeData';
 import { formatINR, ORDER_STATUSES } from '../../utils/commerce';
 import { GstInvoiceModal } from '../../components/GstInvoiceModal';
+import { buildOrderWhatsAppUrl } from '../../utils/whatsapp';
 
 export function AdminOrders() {
   const orders = useStoreData((s) => s.orders);
@@ -148,11 +149,20 @@ export function AdminOrders() {
                 — {selectedOrder.shipping_address?.pincode}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => setInvoiceOrder(selectedOrder)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#111111] text-white text-xs font-mono uppercase tracking-[0.12em] cursor-pointer"
-            >
+            <div className="flex items-center gap-2">
+              <a
+                href={buildOrderWhatsAppUrl(selectedOrder, { toCustomer: true })}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-[#2D4A3E] text-[#2D4A3E] text-xs font-mono uppercase tracking-[0.12em] hover:bg-[#2D4A3E] hover:text-white transition-colors"
+              >
+                WhatsApp Customer
+              </a>
+              <button
+                type="button"
+                onClick={() => setInvoiceOrder(selectedOrder)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#111111] text-white text-xs font-mono uppercase tracking-[0.12em] cursor-pointer"
+              >
               <FileText className="w-3.5 h-3.5" /> GST Invoice
             </button>
           </div>

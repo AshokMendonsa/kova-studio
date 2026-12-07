@@ -22,6 +22,7 @@ import { useStoreData } from '../../stores/storeData';
 import { getSupabaseAccessToken } from '../../lib/supabaseSync';
 import { formatINR } from '../../utils/commerce';
 import { GstInvoiceModal } from '../../components/GstInvoiceModal';
+import { buildOrderWhatsAppUrl } from '../../utils/whatsapp';
 
 const STAGES = [
   { key: 'placed', label: 'Order Placed', sub: 'Registered in Studio Queue', icon: Package },
@@ -418,6 +419,14 @@ export function TrackOrderPage() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
+                  <a
+                    href={buildOrderWhatsAppUrl(trackedOrder, { toCustomer: false })}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-[#2D4A3E] text-[#2D4A3E] text-xs font-mono uppercase tracking-[0.1em] hover:bg-[#2D4A3E] hover:text-white transition-colors"
+                  >
+                    WhatsApp
+                  </a>
                   <button
                     type="button"
                     onClick={() => setShowInvoice(true)}

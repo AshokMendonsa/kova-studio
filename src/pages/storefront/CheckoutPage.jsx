@@ -35,6 +35,7 @@ import {
   getSupabaseAccessToken,
   allocateOrderIdentifiersFromServer,
 } from '../../lib/supabaseSync';
+import { buildOrderWhatsAppUrl } from '../../utils/whatsapp';
 import { saveStripeDraft, loadStripeDraft, clearStripeDraft } from '../../utils/stripeDraft';
 import { SafeImage } from '../../components/SafeImage';
 import { GstInvoiceModal } from '../../components/GstInvoiceModal';
@@ -1170,6 +1171,15 @@ export function CheckoutPage() {
               >
                 <Truck className="w-4 h-4" /> Track Order
               </Link>
+              <a
+                href={buildOrderWhatsAppUrl(completedOrder, { toCustomer: false })}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => setRedirectPaused(true)}
+                className="inline-flex items-center gap-2 px-5 py-3 border border-[#2D4A3E] text-[#2D4A3E] text-xs font-mono uppercase tracking-[0.14em] hover:bg-[#2D4A3E] hover:text-white transition-colors"
+              >
+                WhatsApp Receipt
+              </a>
               <Link
                 to="/account"
                 className="inline-flex items-center gap-2 px-5 py-3 border border-[#E5E5E0] text-xs font-mono uppercase tracking-[0.14em] hover:border-[#111111]"

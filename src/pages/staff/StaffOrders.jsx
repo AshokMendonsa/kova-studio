@@ -4,6 +4,7 @@ import { useStoreData } from '../../stores/storeData';
 import { useAuthStore } from '../../stores/authStore';
 import { formatINR, ORDER_STATUSES, DISPATCH_STATUSES } from '../../utils/commerce';
 import { GstInvoiceModal } from '../../components/GstInvoiceModal';
+import { buildOrderWhatsAppUrl } from '../../utils/whatsapp';
 
 export function StaffOrders() {
   const user = useAuthStore((s) => s.user);
@@ -284,20 +285,33 @@ export function StaffOrders() {
               />
             </div>
 
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setDispatchOrder(null)}
-                className="px-4 py-2 border border-[#E5E5E0] cursor-pointer"
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+              <a
+                href={buildOrderWhatsAppUrl(
+                  { ...dispatchOrder, ...dispatchForm },
+                  { toCustomer: true }
+                )}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3.5 py-2 border border-[#2D4A3E] text-[#2D4A3E] font-mono uppercase tracking-[0.1em] hover:bg-[#2D4A3E] hover:text-white transition-colors"
               >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="px-4 py-2 bg-[#111111] text-white font-mono uppercase tracking-[0.12em] cursor-pointer"
-              >
-                Save Shipment
-              </button>
+                WhatsApp Customer
+              </a>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setDispatchOrder(null)}
+                  className="px-4 py-2 border border-[#E5E5E0] cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 bg-[#111111] text-white font-mono uppercase tracking-[0.12em] cursor-pointer"
+                >
+                  Save Shipment
+                </button>
+              </div>
             </div>
           </form>
         </div>
