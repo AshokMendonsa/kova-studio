@@ -21,6 +21,7 @@ import {
   Building2,
   Clock,
   Truck,
+  ChevronDown,
 } from 'lucide-react';
 import { useAuthStore } from '../../stores/authStore';
 import { useStoreData } from '../../stores/storeData';
@@ -103,6 +104,7 @@ export function AccountPage() {
   const [gstNotice, setGstNotice] = useState('');
 
   const [showAddrForm, setShowAddrForm] = useState(false);
+  const [showB2bForm, setShowB2bForm] = useState(false);
   const [addrForm, setAddrForm] = useState({
     label: 'Home',
     line1: '',
@@ -941,42 +943,63 @@ export function AccountPage() {
                   )}
                 </div>
 
-                {/* B2B / GST Billing Profile */}
-                <form
-                  onSubmit={handleSaveGstProfile}
-                  className="bg-white border border-[#E5E5E0] p-6 space-y-3 text-xs"
-                >
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-sm font-semibold flex items-center gap-2">
-                      <Building2 className="w-4 h-4" /> B2B / GSTIN Billing
-                    </h3>
-                    {gstNotice && (
-                      <span className="font-mono text-[10px] text-[#2D4A3E]">{gstNotice}</span>
-                    )}
-                  </div>
-                  <p className="text-[11px] text-[#6B6B6B]">
-                    Save company details for automatic GST input tax credit on checkout.
-                  </p>
-                  <input
-                    value={gstForm.companyName}
-                    onChange={(e) => setGstForm({ ...gstForm, companyName: e.target.value })}
-                    placeholder="Company / Studio Legal Name"
-                    className="w-full px-3 py-2 border border-[#E5E5E0]"
-                  />
-                  <input
-                    value={gstForm.gstin}
-                    onChange={(e) => setGstForm({ ...gstForm, gstin: e.target.value })}
-                    placeholder="15-Digit GSTIN (e.g. 29ABCDE1234F1Z5)"
-                    maxLength={15}
-                    className="w-full px-3 py-2 font-mono uppercase border border-[#E5E5E0]"
-                  />
+                {/* Optional B2B / GST Billing Profile (Collapsed by default) */}
+                <div className="bg-white border border-[#E5E5E0] text-xs">
                   <button
-                    type="submit"
-                    className="w-full py-2.5 bg-[#111111] text-white font-mono text-[10px] uppercase tracking-[0.12em] cursor-pointer"
+                    type="button"
+                    onClick={() => setShowB2bForm((v) => !v)}
+                    aria-expanded={showB2bForm}
+                    className="w-full p-4 sm:p-5 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-[#FAF9F6] transition-colors"
                   >
-                    Save B2B Info
+                    <div className="min-w-0">
+                      <span className="text-sm font-semibold flex items-center gap-2 text-[#111111]">
+                        <Building2 className="w-4 h-4 shrink-0 text-[#6B6B6B]" />
+                        <span>Business / GST Invoice</span>
+                        <span className="font-mono text-[10px] uppercase tracking-[0.1em] px-1.5 py-0.5 border border-[#E5E5E0] text-[#6B6B6B] font-normal">
+                          {prefs.gstin ? prefs.gstin : 'Optional'}
+                        </span>
+                      </span>
+                      <p className="text-[11px] text-[#6B6B6B] mt-1">
+                        Only for business buyers claiming GST input tax credit.
+                      </p>
+                    </div>
+                    <ChevronDown
+                      className={`w-4 h-4 text-[#6B6B6B] shrink-0 transition-transform ${
+                        showB2bForm ? 'rotate-180' : ''
+                      }`}
+                    />
                   </button>
-                </form>
+
+                  {showB2bForm && (
+                    <form
+                      onSubmit={handleSaveGstProfile}
+                      className="px-4 sm:px-5 pb-5 pt-3 border-t border-[#E5E5E0] space-y-3"
+                    >
+                      {gstNotice && (
+                        <p className="font-mono text-[10px] text-[#2D4A3E]">{gstNotice}</p>
+                      )}
+                      <input
+                        value={gstForm.companyName}
+                        onChange={(e) => setGstForm({ ...gstForm, companyName: e.target.value })}
+                        placeholder="Company / Studio Legal Name"
+                        className="w-full px-3 py-2 border border-[#E5E5E0] focus:outline-none focus:border-[#111111]"
+                      />
+                      <input
+                        value={gstForm.gstin}
+                        onChange={(e) => setGstForm({ ...gstForm, gstin: e.target.value })}
+                        placeholder="15-Digit GSTIN (e.g. 29ABCDE1234F1Z5)"
+                        maxLength={15}
+                        className="w-full px-3 py-2 font-mono uppercase border border-[#E5E5E0] focus:outline-none focus:border-[#111111]"
+                      />
+                      <button
+                        type="submit"
+                        className="w-full py-2.5 bg-[#111111] text-white font-mono text-[10px] uppercase tracking-[0.12em] hover:bg-[#2A2A2A] cursor-pointer"
+                      >
+                        Save Business Info
+                      </button>
+                    </form>
+                  )}
+                </div>
               </div>
 
               {/* Saved Addresses */}
