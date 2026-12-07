@@ -6,6 +6,7 @@ import { useCartStore } from '../stores/cartStore';
 import { useStoreData } from '../stores/storeData';
 import { formatINR } from '../utils/commerce';
 import { SafeImage } from './SafeImage';
+import { prefetchRoute } from '../utils/prefetch';
 
 export function CartDrawer() {
   const isOpen = useCartStore((s) => s.isOpen);
@@ -204,6 +205,8 @@ export function CartDrawer() {
                 </div>
                 <Link
                   to="/checkout"
+                  onMouseEnter={() => prefetchRoute('/checkout')}
+                  onTouchStart={() => prefetchRoute('/checkout')}
                   onClick={closeCart}
                   className="w-full py-3.5 bg-[#111111] text-white text-xs font-medium tracking-[0.08em] uppercase hover:bg-[#2D4A3E] transition-colors flex items-center justify-center gap-2 rounded-sm"
                 >

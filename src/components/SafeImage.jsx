@@ -1,6 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { KovaLogo } from './KovaLogo';
 
+function optimizeImageUrl(rawSrc) {
+  if (!rawSrc || typeof rawSrc !== 'string') return rawSrc;
+  if (!rawSrc.includes('images.unsplash.com/')) return rawSrc;
+  if (rawSrc.includes('auto=format')) return rawSrc;
+  const sep = rawSrc.includes('?') ? '&' : '?';
+  return `${rawSrc}${sep}auto=format&q=80`;
+}
+
 /**
  * SafeImage - Guarantees no broken image icon ever renders.
  * Falls back to a clean architectural KOVA neutral surface placeholder.
@@ -15,11 +23,12 @@ export function SafeImage({
   fetchPriority,
   ...props
 }) {
-  const [hasError, setHasError] = useState(!src);
+  const optimizedSrc = optimizeImageUrl(src);
+  const [hasError, setHasError] = useState(!optimizedSrc);
 
   useEffect(() => {
-    setHasError(!src);
-  }, [src]);
+    setHasError(!optimizedSrc);
+  }, [optimizedSrc]);
 
   if (hasError) {
     return (
@@ -38,7 +47,7 @@ export function SafeImage({
 
   return (
     <img
-      src={src}
+      src={optimizedSrc}
       alt={alt}
       loading={loading}
       decoding={decoding}

@@ -7,6 +7,7 @@ import { useCartStore } from '../stores/cartStore';
 import { useAuthStore } from '../stores/authStore';
 import { useUserPrefsStore } from '../stores/userPrefsStore';
 import { SearchModal } from './SearchModal';
+import { prefetchRoute } from '../utils/prefetch';
 
 const NAV_LINKS = [
   { to: '/shop', label: 'Shop All' },
@@ -68,6 +69,8 @@ export function Navbar() {
               <NavLink
                 key={link.label}
                 to={link.to}
+                onMouseEnter={() => prefetchRoute(link.to)}
+                onFocus={() => prefetchRoute(link.to)}
                 className="text-xs uppercase tracking-[0.14em] text-[#6B6B6B] hover:text-[#111111] transition-colors whitespace-nowrap"
               >
                 {link.label}
@@ -123,6 +126,8 @@ export function Navbar() {
 
             <Link
               to="/account"
+              onMouseEnter={() => prefetchRoute('/account')}
+              onTouchStart={() => prefetchRoute('/account')}
               aria-label="Account & Settings"
               title={user ? `Account (${user.full_name || user.email})` : 'Sign In / Account'}
               className="relative p-2 text-[#111111] hover:bg-white border border-transparent hover:border-[#E5E5E0] transition-colors rounded-sm"

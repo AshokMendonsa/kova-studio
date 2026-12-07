@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { Link, useSearchParams, useParams } from 'react-router-dom';
+import { Link, useSearchParams, useParams, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Search,
@@ -82,6 +82,8 @@ function TrackingSkeleton() {
 export function TrackOrderPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { orderNumber: routeOrderNum } = useParams();
+  const location = useLocation();
+  const prefetchedOrder = location.state?.prefetchedOrder || null;
 
   const user = useAuthStore((s) => s.user);
   const orders = useStoreData((s) => s.orders) || [];
@@ -92,7 +94,13 @@ export function TrackOrderPage() {
 
   const [orderInput, setOrderInput] = useState(initialOrderParam);
   const [contactInput, setContactInput] = useState(user?.email || '');
-  const [trackedOrder, setTrackedOrder] = useState(null);
+  const [trackedOrder, setTrackedOrder] = useState(() =>
+    prefetchedOrder &&
+    (!initialOrderParam ||
+      String(prefetchedOrder.order_number || '').toUpperCase() === initialOrderParam)
+      ? prefetchedOrder
+      : null
+  );
   const [trackedTickets, setTrackedTickets] = useState([]);
   const [trackedRefunds, setTrackedRefunds] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -128,11 +136,6 @@ export function TrackOrderPage() {
         return;
       }
 
-      setLoading(true);
-      setErrorMsg('');
-      setHelpNotice('');
-
-      // Check in-memory store for instant local match when signed in as owner/admin/staff or matching contact
       const cleanContact = String(targetContact || '').trim().toLowerCase();
       const localMatch = orders.find((o) => String(o.order_number || '').toUpperCase() === cleanNum);
       const canReadLocal =
@@ -149,11 +152,25 @@ export function TrackOrderPage() {
                   .replace(/\D/g, '')
                   .endsWith(cleanContact.replace(/\D/g, ''))))));
 
+      const keepVisible = Boolean(
+        canReadLocal ||
+          (prefetchedOrder && String(prefetchedOrder.order_number || '').toUpperCase() === cleanNum)
+      );
+
+      setLoading(!keepVisible);
+      setErrorMsg('');
+      setHelpNotice('');
+
       if (canReadLocal) {
         setTrackedOrder(localMatch);
         setTrackedTickets(
           supportTickets.filter((t) => t.order_id === localMatch.id || t.subject?.includes(localMatch.order_number))
         );
+      } else if (
+        prefetchedOrder &&
+        String(prefetchedOrder.order_number || '').toUpperCase() === cleanNum
+      ) {
+        setTrackedOrder(prefetchedOrder);
       }
 
       try {
@@ -175,12 +192,12 @@ export function TrackOrderPage() {
           setTrackedTickets(data.tickets || []);
           setTrackedRefunds(data.refunds || []);
           setSearchParams({ order: cleanNum }, { replace: true });
-        } else if (!canReadLocal) {
+        } else if (!keepVisible) {
           setTrackedOrder(null);
           setErrorMsg(data?.error || 'Could not locate order. Verify your order number and email/phone.');
         }
       } catch {
-        if (!canReadLocal) {
+        if (!keepVisible) {
           setTrackedOrder(null);
           setErrorMsg('Unable to reach order tracking service right now.');
         }
@@ -188,13 +205,13 @@ export function TrackOrderPage() {
         setLoading(false);
       }
     },
-    [orders, supportTickets, user, contactInput, setSearchParams]
+    [orders, supportTickets, user, contactInput, prefetchedOrder, setSearchParams]
   );
 
   useEffect(() => {
     if (initialOrderParam) {
       setOrderInput(initialOrderParam);
-      performLookup(initialOrderParam, user?.email || contactInput);
+      performLookup(initialOrderParam, user?.email || prefetchedOrder?.customer_email || contactInput);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialOrderParam]);

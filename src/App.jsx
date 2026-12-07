@@ -5,6 +5,7 @@ import { ProtectedRoute } from './components/ProtectedRoute';
 import { PageLoader, TopProgressBar, BuildUpdateBanner } from './components/PageLoader';
 import { useAuthStore } from './stores/authStore';
 import { useStoreData } from './stores/storeData';
+import { warmStorefrontRoutes } from './utils/prefetch';
 
 import { HomePage } from './pages/storefront/HomePage';
 const ShopPage = lazy(() => import('./pages/storefront/ShopPage'));
@@ -45,7 +46,11 @@ export function App() {
     const timer = setTimeout(() => {
       hydrateFromSupabase();
     }, 50);
-    return () => clearTimeout(timer);
+    const cancelWarm = warmStorefrontRoutes();
+    return () => {
+      clearTimeout(timer);
+      cancelWarm();
+    };
   }, [initAuth, hydrateFromSupabase]);
 
   return (

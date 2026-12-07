@@ -13,6 +13,10 @@ import {
   Wallet,
   CalendarClock,
   Banknote,
+  ArrowRight,
+  Loader2,
+  Pause,
+  Play,
 } from 'lucide-react';
 import { useCartStore } from '../../stores/cartStore';
 import { useAuthStore } from '../../stores/authStore';
@@ -136,7 +140,10 @@ export function CheckoutPage() {
   const [failedPayment, setFailedPayment] = useState(null);
   const [processing, setProcessing] = useState(false);
   const [verifyingStripe, setVerifyingStripe] = useState(false);
+  const [settlingMessage, setSettlingMessage] = useState('');
   const [completedOrder, setCompletedOrder] = useState(null);
+  const [redirectSeconds, setRedirectSeconds] = useState(5);
+  const [redirectPaused, setRedirectPaused] = useState(false);
   const [showInvoice, setShowInvoice] = useState(false);
   const paymentSectionRef = useRef(null);
 
@@ -300,11 +307,50 @@ export function CheckoutPage() {
   // Prevent browser bfcache back-navigation from leaving button stuck in "Connecting to Gateway..."
   useEffect(() => {
     const onPageShow = (e) => {
-      if (e.persisted) setProcessing(false);
+      if (e.persisted) {
+        setProcessing(false);
+        setSettlingMessage('');
+      }
     };
     window.addEventListener('pageshow', onPageShow);
     return () => window.removeEventListener('pageshow', onPageShow);
   }, []);
+
+  // Preload Razorpay script silently while on checkout so clicking Pay opens instantaneously
+  useEffect(() => {
+    if (storeSettings.enable_razorpay && items.length > 0 && !completedOrder) {
+      loadRazorpayScript();
+    }
+  }, [storeSettings.enable_razorpay, items.length, completedOrder]);
+
+  // Smoothly scroll to top & prefetch TrackOrderPage when order settles
+  useEffect(() => {
+    if (!completedOrder) {
+      setRedirectSeconds(5);
+      setRedirectPaused(false);
+      return;
+    }
+    setRedirectSeconds(5);
+    setRedirectPaused(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    import('./TrackOrderPage').catch(() => {});
+  }, [completedOrder]);
+
+  // 5-second automatic transition to Track Order page (pauses cleanly if invoice modal is open or paused)
+  useEffect(() => {
+    if (!completedOrder || redirectPaused || showInvoice) return;
+    if (redirectSeconds <= 0) {
+      navigate(`/track-order?order=${encodeURIComponent(completedOrder.order_number)}`, {
+        replace: true,
+        state: { prefetchedOrder: completedOrder },
+      });
+      return;
+    }
+    const timer = setTimeout(() => {
+      setRedirectSeconds((prev) => prev - 1);
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [completedOrder, redirectSeconds, redirectPaused, showInvoice, navigate]);
 
   const buildRecoveredStripeDraft = (data, refId) => {
     const fallbackItems = useCartStore.getState().items || [];
@@ -719,6 +765,9 @@ export function CheckoutPage() {
         },
       },
       handler: async (response) => {
+        setSettlingMessage('Payment authorized · Confirming order & generating GST invoice...');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        import('./TrackOrderPage').catch(() => {});
         try {
           const freshToken = await getSupabaseAccessToken();
           const verifyResp = await fetch('/api/razorpay/verify-payment', {
@@ -775,6 +824,7 @@ export function CheckoutPage() {
             reference: response?.razorpay_payment_id || '',
           });
         } finally {
+          setSettlingMessage('');
           setProcessing(false);
         }
       },
@@ -920,40 +970,53 @@ export function CheckoutPage() {
     setCompletedOrder(created);
   };
 
-  if (verifyingStripe) {
+  if (verifyingStripe || settlingMessage) {
     return (
-      <div className="max-w-xl mx-auto px-6 py-24 text-center space-y-3">
-        <p className="font-mono text-xs uppercase tracking-[0.16em] text-[#6B6B6B]">
-          Stripe Checkout
-        </p>
-        <h1 className="text-2xl font-semibold">Verifying Test Payment...</h1>
-        <p className="text-sm text-[#6B6B6B]">
-          Confirming settlement status with Stripe and generating your GST Tax Invoice.
-        </p>
+      <div className="max-w-xl mx-auto px-4 sm:px-6 py-20 sm:py-28">
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+          className="bg-white border border-[#E5E5E0] p-8 sm:p-10 text-center space-y-4"
+        >
+          <div className="w-11 h-11 mx-auto border border-[#E5E5E0] bg-[#FAF9F6] flex items-center justify-center">
+            <Loader2 className="w-5 h-5 animate-spin text-[#2D4A3E]" />
+          </div>
+          <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#2D4A3E]">
+            {verifyingStripe ? 'Verifying Settlement' : 'Finalizing Order'}
+          </p>
+          <h1 className="text-xl sm:text-2xl font-semibold text-[#111111]">
+            {settlingMessage || 'Confirming Payment & Generating GST Invoice...'}
+          </h1>
+          <p className="text-xs sm:text-sm text-[#6B6B6B]">
+            Please hold a moment while we prepare your confirmation summary.
+          </p>
+        </motion.div>
       </div>
     );
   }
 
   if (completedOrder) {
     const easePro = [0.22, 1, 0.36, 1];
+    const trackTarget = `/track-order?order=${encodeURIComponent(completedOrder.order_number)}`;
     return (
-      <div className="max-w-2xl mx-auto px-4 sm:px-6 py-16">
+      <div className="max-w-2xl mx-auto px-4 sm:px-6 py-10 sm:py-16">
         <motion.div
-          initial={{ opacity: 0, y: 14 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.45, ease: easePro }}
-          className="relative bg-white border border-[#E5E5E0] overflow-hidden"
+          initial={{ opacity: 0, y: 12, scale: 0.99 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: 0.35, ease: easePro }}
+          className="relative bg-white border border-[#E5E5E0] overflow-hidden shadow-xs"
         >
           {/* Minimal architectural settlement bar */}
           <motion.div
             initial={{ scaleX: 0 }}
             animate={{ scaleX: 1 }}
-            transition={{ duration: 0.7, ease: easePro }}
+            transition={{ duration: 0.55, ease: easePro }}
             style={{ transformOrigin: 'left' }}
             className="h-[2px] w-full bg-[#2D4A3E]"
           />
 
-          <div className="p-8 sm:p-10 space-y-6">
+          <div className="p-6 sm:p-10 space-y-6">
             {/* Pro minimal SVG precision check seal */}
             <div className="flex items-center gap-4">
               <div className="relative w-12 h-12 flex items-center justify-center shrink-0">
@@ -1090,7 +1153,8 @@ export function CheckoutPage() {
                 <FileText className="w-4 h-4" /> View / Print GST Invoice
               </button>
               <Link
-                to={`/track-order?order=${encodeURIComponent(completedOrder.order_number)}`}
+                to={trackTarget}
+                state={{ prefetchedOrder: completedOrder }}
                 className="inline-flex items-center gap-2 px-5 py-3 border border-[#111111] text-xs font-mono uppercase tracking-[0.14em] hover:bg-[#111111] hover:text-white transition-colors"
               >
                 <Truck className="w-4 h-4" /> Track Order
@@ -1108,6 +1172,60 @@ export function CheckoutPage() {
                 Continue Shopping
               </Link>
             </motion.div>
+
+            {/* 5-Second Automatic Redirect Strip */}
+            <div className="pt-4 border-t border-[#E5E5E0] space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-mono text-[11px] text-[#6B6B6B]">
+                  {redirectPaused || showInvoice
+                    ? 'Auto-redirect paused — inspect your receipt or choose next step.'
+                    : `Redirecting seamlessly to live order tracking in ${redirectSeconds}s...`}
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setRedirectPaused((p) => !p)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 border border-[#E5E5E0] bg-[#FAF9F6] hover:border-[#111111] font-mono text-[10px] uppercase tracking-[0.1em] cursor-pointer"
+                  >
+                    {redirectPaused ? (
+                      <>
+                        <Play className="w-3 h-3" /> Resume
+                      </>
+                    ) : (
+                      <>
+                        <Pause className="w-3 h-3" /> Stay
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      navigate(trackTarget, {
+                        replace: true,
+                        state: { prefetchedOrder: completedOrder },
+                      })
+                    }
+                    className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#2D4A3E] text-white font-mono text-[10px] uppercase tracking-[0.1em] hover:bg-[#111111] transition-colors cursor-pointer"
+                  >
+                    Go Now <ArrowRight className="w-3 h-3" />
+                  </button>
+                </div>
+              </div>
+              <div className="w-full h-1 bg-[#E5E5E0] overflow-hidden">
+                <motion.div
+                  initial={{ scaleX: 1 }}
+                  animate={{
+                    scaleX: redirectPaused || showInvoice ? redirectSeconds / 5 : 0,
+                  }}
+                  transition={{
+                    duration: redirectPaused || showInvoice ? 0.2 : redirectSeconds,
+                    ease: 'linear',
+                  }}
+                  style={{ transformOrigin: 'left' }}
+                  className="h-full bg-[#2D4A3E]"
+                />
+              </div>
+            </div>
           </div>
         </motion.div>
 
