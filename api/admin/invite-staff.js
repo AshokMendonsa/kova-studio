@@ -1,4 +1,5 @@
 import { buildServerAppUrl } from '../_app-url.js';
+import { buildSupabaseServiceHeaders } from '../_supabase.js';
 
 /**
  * Admin-only serverless endpoint to invite/provision a real Supabase staff account.
@@ -50,10 +51,7 @@ export default async function handler(req, res) {
     const profileCheck = await fetch(
       `${supabaseUrl}/rest/v1/profiles?id=eq.${encodeURIComponent(callerUser.id)}&select=role,is_active`,
       {
-        headers: {
-          apikey: serviceRoleKey,
-          Authorization: `Bearer ${serviceRoleKey}`,
-        },
+        headers: buildSupabaseServiceHeaders(serviceRoleKey),
       }
     );
     const profiles = await profileCheck.json();
@@ -82,11 +80,7 @@ export default async function handler(req, res) {
     const redirectTo = buildServerAppUrl('/staff/login', process.env, req);
     const inviteResp = await fetch(`${supabaseUrl}/auth/v1/invite`, {
       method: 'POST',
-      headers: {
-        apikey: serviceRoleKey,
-        Authorization: `Bearer ${serviceRoleKey}`,
-        'Content-Type': 'application/json',
-      },
+      headers: buildSupabaseServiceHeaders(serviceRoleKey),
       body: JSON.stringify({
         email: cleanEmail,
         data: { full_name: String(full_name || '').trim() || 'KOVA Staff' },
@@ -102,10 +96,7 @@ export default async function handler(req, res) {
       const existingResp = await fetch(
         `${supabaseUrl}/rest/v1/profiles?email=eq.${encodeURIComponent(cleanEmail)}&select=id`,
         {
-          headers: {
-            apikey: serviceRoleKey,
-            Authorization: `Bearer ${serviceRoleKey}`,
-          },
+          headers: buildSupabaseServiceHeaders(serviceRoleKey),
         }
       );
       const existingList = await existingResp.json();
@@ -121,12 +112,9 @@ export default async function handler(req, res) {
     // 4. Upsert/update profile role, permissions & staff metadata
     const upsertResp = await fetch(`${supabaseUrl}/rest/v1/profiles`, {
       method: 'POST',
-      headers: {
-        apikey: serviceRoleKey,
-        Authorization: `Bearer ${serviceRoleKey}`,
-        'Content-Type': 'application/json',
+      headers: buildSupabaseServiceHeaders(serviceRoleKey, {
         Prefer: 'resolution=merge-duplicates,return=representation',
-      },
+      }),
       body: JSON.stringify({
         id: userId,
         email: cleanEmail,

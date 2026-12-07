@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { buildOrderEmailHtml, sendTransactionalEmail } from './_mailer.js';
 import { buildServerAppUrl, getServerAppUrl } from './_app-url.js';
+import { buildSupabaseServiceHeaders } from './_supabase.js';
 import {
   buildSellerSnapshot,
   calculateOrderTotalsServer,
@@ -416,12 +417,7 @@ async function sbRequest(sb, path, options = {}) {
   if (!sb.url || !sb.serviceKey) return { ok: false, status: 501, data: null };
   const resp = await fetch(`${sb.url}/rest/v1/${path}`, {
     ...options,
-    headers: {
-      apikey: sb.serviceKey,
-      Authorization: `Bearer ${sb.serviceKey}`,
-      'Content-Type': 'application/json',
-      ...(options.headers || {}),
-    },
+    headers: buildSupabaseServiceHeaders(sb.serviceKey, options.headers || {}),
   });
   const text = await resp.text();
   let data = null;

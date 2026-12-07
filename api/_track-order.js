@@ -1,4 +1,5 @@
 import { buildOrderEmailHtml, sendTransactionalEmail } from './_mailer.js';
+import { buildSupabaseServiceHeaders } from './_supabase.js';
 
 function getSb(env = process.env) {
   return {
@@ -30,10 +31,7 @@ async function resolveAuthUser(sb, req) {
     const profResp = await fetch(
       `${sb.url}/rest/v1/profiles?id=eq.${encodeURIComponent(user.id)}&select=id,role,is_active`,
       {
-        headers: {
-          apikey: sb.serviceKey,
-          Authorization: `Bearer ${sb.serviceKey}`,
-        },
+        headers: buildSupabaseServiceHeaders(sb.serviceKey),
       }
     );
     const profs = profResp.ok ? await profResp.json() : [];
@@ -78,18 +76,21 @@ export async function handleTrackOrder(req, env = process.env) {
     };
   }
 
-  const headers = {
-    apikey: sb.serviceKey,
-    Authorization: `Bearer ${sb.serviceKey}`,
-    'Content-Type': 'application/json',
-  };
+  const headers = buildSupabaseServiceHeaders(sb.serviceKey);
 
   const ordResp = await fetch(
     `${sb.url}/rest/v1/orders?order_number=eq.${encodeURIComponent(orderNumber)}&select=*`,
     { headers }
   );
   if (!ordResp.ok) {
-    return { status: 500, data: { error: 'Failed to query order tracking record.' } };
+    const errJson = await ordResp.json().catch(() => ({}));
+    return {
+      status: 500,
+      data: {
+        error: 'Failed to query order tracking record.',
+        detail: errJson?.message || `HTTP ${ordResp.status}`,
+      },
+    };
   }
   const orders = await ordResp.json();
   const order = Array.isArray(orders) ? orders[0] : null;
