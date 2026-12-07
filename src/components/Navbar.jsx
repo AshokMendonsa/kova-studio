@@ -92,13 +92,13 @@ export function Navbar() {
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
-              aria-label="Search catalog (Ctrl+K)"
-              title="Search catalog (Ctrl+K)"
-              className="inline-flex items-center gap-1.5 px-2.5 py-2 text-[#111111] hover:bg-white border border-transparent hover:border-[#E5E5E0] transition-colors cursor-pointer"
+              aria-label="Search catalog"
+              title="Search catalog"
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-[#111111] hover:bg-white border border-transparent hover:border-[#E5E5E0] transition-colors cursor-pointer rounded-sm"
             >
               <Search className="w-4 h-4" />
-              <span className="hidden lg:inline font-mono text-[10px] text-[#6B6B6B] border border-[#E5E5E0] px-1 py-0.5 bg-[#F9F8F6]">
-                ⌘K
+              <span className="hidden lg:inline text-xs font-medium text-[#6B6B6B]">
+                Search
               </span>
             </button>
 
@@ -106,11 +106,11 @@ export function Navbar() {
               to="/account?tab=saved"
               aria-label="Saved objects"
               title="Saved objects"
-              className="relative p-2 text-[#111111] hover:bg-white border border-transparent hover:border-[#E5E5E0] transition-colors"
+              className="relative p-2 text-[#111111] hover:bg-white border border-transparent hover:border-[#E5E5E0] transition-colors rounded-sm"
             >
               <Heart className="w-4 h-4" />
               {savedCount > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 bg-[#111111] text-white font-mono text-[9px] flex items-center justify-center rounded-full">
+                <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 bg-[#2D4A3E] text-white font-mono text-[9px] flex items-center justify-center rounded-full">
                   {savedCount}
                 </span>
               )}
@@ -120,9 +120,12 @@ export function Navbar() {
               to="/account"
               aria-label="Account & Settings"
               title="Account & Settings"
-              className="p-2 text-[#111111] hover:bg-white border border-transparent hover:border-[#E5E5E0] transition-colors"
+              className="inline-flex items-center gap-1.5 px-2.5 py-2 text-[#111111] hover:bg-white border border-transparent hover:border-[#E5E5E0] transition-colors rounded-sm"
             >
               <User className="w-4 h-4" />
+              <span className="hidden xl:inline text-xs font-medium text-[#111111]">
+                {user ? 'Account' : 'Sign In'}
+              </span>
             </Link>
 
             <motion.button
@@ -130,10 +133,23 @@ export function Navbar() {
               whileTap={{ scale: 0.96 }}
               onClick={openCart}
               aria-label="Open bag"
-              className="relative inline-flex items-center gap-2 px-3 py-2 bg-white border border-[#E5E5E0] hover:border-[#111111] transition-colors cursor-pointer"
+              className={`relative inline-flex items-center gap-2 px-3.5 py-2 border transition-all cursor-pointer rounded-sm ${
+                itemCount > 0
+                  ? 'bg-[#111111] text-white border-[#111111] hover:bg-[#2D4A3E] hover:border-[#2D4A3E] shadow-xs'
+                  : 'bg-white text-[#111111] border-[#D5D5CE] hover:border-[#111111]'
+              }`}
             >
               <ShoppingBag className="w-4 h-4" />
-              <span className="font-mono text-xs">{itemCount}</span>
+              <span className="text-xs font-medium">Bag</span>
+              <span
+                className={`font-mono text-[11px] px-1.5 py-0.5 rounded-full leading-none ${
+                  itemCount > 0
+                    ? 'bg-white text-[#111111] font-semibold'
+                    : 'bg-[#F9F8F6] text-[#6B6B6B]'
+                }`}
+              >
+                {itemCount}
+              </span>
             </motion.button>
           </div>
         </div>
