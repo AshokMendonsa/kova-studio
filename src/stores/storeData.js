@@ -298,7 +298,9 @@ export const useStoreData = create(
             products: withCuratedProductImages(remote.products || state.products),
             coupons: remote.coupons || state.coupons,
             banners: remote.banners || state.banners,
-            storeSettings: remote.storeSettings || state.storeSettings,
+            storeSettings: remote.storeSettings
+              ? { ...DEFAULT_STORE_SETTINGS, ...remote.storeSettings }
+              : state.storeSettings,
             orders: mergedOrders,
             users: remote.users,
             activityLogs: remote.activityLogs,
@@ -612,7 +614,7 @@ export const useStoreData = create(
       },
 
       // --- ORDERS CRUD ---
-      createOrder: (orderPayload) => {
+      createOrder: (orderPayload, options = {}) => {
         const newOrder = {
           ...orderPayload,
           id: `ord-${Date.now()}`,
@@ -642,7 +644,12 @@ export const useStoreData = create(
         });
         syncOrderCreate(newOrder);
         syncActivityLog(logEntry);
-        if (typeof window !== 'undefined' && newOrder.customer_email?.includes('@')) {
+        if (
+          !options.skipConfirmationEmail &&
+          get().storeSettings?.send_order_confirmation_email !== false &&
+          typeof window !== 'undefined' &&
+          newOrder.customer_email?.includes('@')
+        ) {
           fetch('/api/orders/send-confirmation', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -650,6 +657,72 @@ export const useStoreData = create(
           }).catch(() => {});
         }
         return newOrder;
+      },
+
+      upsertVerifiedOrder: (serverOrder, fallbackPayload = {}) => {
+        const merged = {
+          ...fallbackPayload,
+          ...(serverOrder || {}),
+          items: serverOrder?.items?.length
+            ? serverOrder.items
+            : fallbackPayload?.items || [],
+        };
+        const existing = get().orders.find(
+          (o) =>
+            (merged.id && o.id === merged.id) ||
+            (merged.order_number && o.order_number === merged.order_number)
+        );
+
+        const nextProducts = existing
+          ? get().products
+          : get().products.map((prod) => {
+              const orderedQty = (merged.items || [])
+                .filter((item) => item.product_id === prod.id)
+                .reduce((s, item) => s + Number(item.quantity), 0);
+              if (!orderedQty) return prod;
+              const nextStock = Math.max(0, Number(prod.stock) - orderedQty);
+              syncProductUpdate(prod.id, prod.sku, { stock: nextStock });
+              return { ...prod, stock: nextStock };
+            });
+
+        const nextOrders = existing
+          ? get().orders.map((o) =>
+              o.id === existing.id || o.order_number === merged.order_number
+                ? { ...o, ...merged }
+                : o
+            )
+          : [merged, ...get().orders];
+
+        const logEntry = makeLog({
+          actor: merged.customer_name || 'Customer',
+          role: 'customer',
+          action: 'PAYMENT_VERIFIED',
+          entity: 'orders',
+          message: `Verified ${String(merged.payment_method || 'razorpay').toUpperCase()} payment for ${merged.order_number}.`,
+        });
+
+        set({
+          orders: nextOrders,
+          products: nextProducts,
+          activityLogs: [logEntry, ...(get().activityLogs || [])].slice(0, 100),
+        });
+        syncActivityLog(logEntry);
+        return merged;
+      },
+
+      applyOrderRefundLocally: (orderNumber, totalRefundedInr, isFull) => {
+        set({
+          orders: get().orders.map((o) =>
+            o.order_number === orderNumber
+              ? {
+                  ...o,
+                  refunded_amount: totalRefundedInr,
+                  payment_status: isFull ? 'refunded' : o.payment_status,
+                  ...(isFull ? { status: 'Cancelled' } : {}),
+                }
+              : o
+          ),
+        });
       },
 
       updateOrderStatus: (orderId, status) => {

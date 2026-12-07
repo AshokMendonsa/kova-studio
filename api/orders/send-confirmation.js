@@ -20,7 +20,7 @@ export default async function handler(req, res) {
     const result = await sendTransactionalEmail({
       to: email,
       subject: `KOVA Studio Order Confirmed · ${orderNumber}`,
-      html: buildOrderEmailHtml(order),
+      html: buildOrderEmailHtml(order, process.env),
       text: `Thank you for ordering from KOVA Studio. Order ${orderNumber} (Total INR ${Number(order.total_amount || 0).toLocaleString('en-IN')}) has been confirmed.`,
     });
 

@@ -6,6 +6,7 @@ import { useStoreData, setStoreActor } from './storeData';
 import { useUserPrefsStore } from './userPrefsStore';
 import { useCartStore } from './cartStore';
 import { INITIAL_USERS } from '../data/products';
+import { buildAppUrl } from '../utils/appUrl';
 
 const DEFAULT_PERMS = {
   can_manage_orders: false,
@@ -290,7 +291,7 @@ export const useAuthStore = create(
         const cleanName = fullName.trim() || 'KOVA Member';
 
         if (isSupabaseConfigured && supabase) {
-          const redirectTo = `${window.location.origin}/account`;
+          const redirectTo = buildAppUrl('/account');
           const { data, error } = await supabase.auth.signUp({
             email: cleanEmail,
             password,
@@ -368,7 +369,7 @@ export const useAuthStore = create(
           type: 'signup',
           email: cleanEmail,
           options: {
-            emailRedirectTo: `${window.location.origin}/account`,
+            emailRedirectTo: buildAppUrl('/account'),
           },
         });
 
@@ -396,7 +397,7 @@ export const useAuthStore = create(
 
         set({ loading: true, authError: null, authMessage: null });
         const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
-          redirectTo: `${window.location.origin}/account?type=recovery`,
+          redirectTo: buildAppUrl('/account?type=recovery'),
         });
 
         if (error) {

@@ -15,9 +15,11 @@ import {
 import { useStoreData } from '../../stores/storeData';
 import { formatINR } from '../../utils/commerce';
 import { GstInvoiceModal } from '../../components/GstInvoiceModal';
+import { getSupabaseAccessToken } from '../../lib/supabaseSync';
 
 const PAYMENT_TABS = [
   { id: 'all', label: 'All Payments' },
+  { id: 'razorpay_live', label: 'Razorpay Live Ledger & Refunds' },
   { id: 'stripe_live', label: 'Stripe Live Ledger' },
   { id: 'gateways', label: 'By Payment Method' },
 ];
@@ -91,6 +93,7 @@ function StatusBadge({ status }) {
 export function AdminPayments() {
   const orders = useStoreData((s) => s.orders) || [];
   const storeSettings = useStoreData((s) => s.storeSettings);
+  const applyOrderRefundLocally = useStoreData((s) => s.applyOrderRefundLocally);
 
   const [activeTab, setActiveTab] = useState('all');
   const [methodFilter, setMethodFilter] = useState('all');
@@ -102,6 +105,101 @@ export function AdminPayments() {
   const [stripeData, setStripeData] = useState(null);
   const [stripeLoading, setStripeLoading] = useState(false);
   const [stripeError, setStripeError] = useState('');
+
+  const [rzpData, setRzpData] = useState(null);
+  const [rzpLoading, setRzpLoading] = useState(false);
+  const [rzpError, setRzpError] = useState('');
+  const [actionNotice, setActionNotice] = useState('');
+  const [refundTarget, setRefundTarget] = useState(null);
+  const [refundAmount, setRefundAmount] = useState('');
+  const [refundReason, setRefundReason] = useState('Customer refund requested');
+  const [refundSubmitting, setRefundSubmitting] = useState(false);
+
+  const fetchRazorpayLedger = useCallback(async () => {
+    setRzpLoading(true);
+    setRzpError('');
+    try {
+      const token = await getSupabaseAccessToken();
+      const resp = await fetch('/api/razorpay/transactions', {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      const data = await resp.json();
+      if (!resp.ok) {
+        throw new Error(data.error || 'Unable to load Razorpay live transactions.');
+      }
+      setRzpData(data);
+    } catch (err) {
+      setRzpError(err?.message || 'Razorpay ledger API unavailable.');
+    } finally {
+      setRzpLoading(false);
+    }
+  }, []);
+
+  const handleReconcileOrder = async ({ paymentId, razorpayOrderId, orderNumber }) => {
+    setActionNotice('');
+    try {
+      const token = await getSupabaseAccessToken();
+      const resp = await fetch('/api/razorpay/reconcile', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ paymentId, razorpayOrderId, orderNumber }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data.error || 'Reconciliation failed.');
+      setActionNotice(
+        data.reconciled
+          ? `Reconciled ${orderNumber || paymentId} as PAID.`
+          : `Razorpay status checked: ${data.status}.`
+      );
+      fetchRazorpayLedger();
+    } catch (err) {
+      setActionNotice(`Reconcile error: ${err.message}`);
+    }
+  };
+
+  const handleSubmitRefund = async (e) => {
+    e.preventDefault();
+    if (!refundTarget?.paymentId) return;
+    setRefundSubmitting(true);
+    setActionNotice('');
+    try {
+      const token = await getSupabaseAccessToken();
+      const resp = await fetch('/api/razorpay/refund', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          paymentId: refundTarget.paymentId,
+          amountInr: refundAmount ? Number(refundAmount) : undefined,
+          reason: refundReason,
+        }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data.error || 'Refund failed.');
+      if (refundTarget.orderNumber) {
+        applyOrderRefundLocally(
+          refundTarget.orderNumber,
+          data.totalRefundedInr,
+          data.isFullRefund
+        );
+      }
+      setActionNotice(
+        `Refund processed (${data.refund?.id || 'Success'}) — INR ${data.totalRefundedInr}.`
+      );
+      setRefundTarget(null);
+      setRefundAmount('');
+      fetchRazorpayLedger();
+    } catch (err) {
+      setActionNotice(`Refund error: ${err.message}`);
+    } finally {
+      setRefundSubmitting(false);
+    }
+  };
 
   const fetchStripeLedger = useCallback(async () => {
     setStripeLoading(true);
@@ -245,6 +343,18 @@ export function AdminPayments() {
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            onClick={() => {
+              setActiveTab('razorpay_live');
+              fetchRazorpayLedger();
+            }}
+            disabled={rzpLoading}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-[#E5E5E0] bg-white text-xs font-mono uppercase tracking-[0.12em] hover:border-[#111111] cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${rzpLoading ? 'animate-spin' : ''}`} />
+            Sync Razorpay
+          </button>
+          <button
+            type="button"
             onClick={fetchStripeLedger}
             disabled={stripeLoading}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-[#E5E5E0] bg-white text-xs font-mono uppercase tracking-[0.12em] hover:border-[#111111] cursor-pointer disabled:opacity-50"
@@ -334,7 +444,12 @@ export function AdminPayments() {
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setActiveTab(tab.id)}
+                onClick={() => {
+                  setActiveTab(tab.id);
+                  if (tab.id === 'razorpay_live' && !rzpData && !rzpLoading) {
+                    fetchRazorpayLedger();
+                  }
+                }}
                 className={`px-4 py-2.5 font-mono text-xs uppercase tracking-[0.12em] border-b-2 transition-colors cursor-pointer ${
                   active
                     ? 'border-[#111111] text-[#111111] font-medium bg-white'
@@ -343,6 +458,9 @@ export function AdminPayments() {
               >
                 {tab.label}
                 {tab.id === 'all' && ` (${orders.length})`}
+                {tab.id === 'razorpay_live' &&
+                  rzpData &&
+                  ` (${rzpData.payments?.length || 0})`}
                 {tab.id === 'stripe_live' &&
                   stripeData &&
                   ` (${stripeData.paymentIntents?.length || 0})`}
@@ -500,29 +618,61 @@ export function AdminPayments() {
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 font-mono text-[11px]">
                               <div>
                                 <p className="text-[#6B6B6B] uppercase text-[10px]">
-                                  Payment Reference
+                                  Payment Reference &amp; Gateway Order
                                 </p>
                                 <p className="mt-0.5 break-all">
                                   {order.payment_reference || 'None recorded'}
                                 </p>
+                                {order.razorpay_order_id && (
+                                  <p className="text-[10px] text-[#6B6B6B] mt-0.5 break-all">
+                                    RZP Order: {order.razorpay_order_id}
+                                  </p>
+                                )}
                               </div>
                               <div>
                                 <p className="text-[#6B6B6B] uppercase text-[10px]">
-                                  Tax &amp; Order Status
+                                  Tax, Order Status &amp; Refunds
                                 </p>
                                 <p className="mt-0.5">
                                   {order.tax_type} · Order: {order.status}
                                 </p>
+                                {Number(order.refunded_amount || 0) > 0 && (
+                                  <p className="text-red-700 mt-0.5">
+                                    Refunded: {formatINR(order.refunded_amount)}
+                                  </p>
+                                )}
                               </div>
-                              <div>
-                                <p className="text-[#6B6B6B] uppercase text-[10px]">
-                                  Items ({order.items?.length || 0})
-                                </p>
-                                <p className="mt-0.5">
-                                  {(order.items || [])
-                                    .map((it) => `${it.quantity}× ${it.product_name}`)
-                                    .join(', ') || '—'}
-                                </p>
+                              <div className="flex flex-col justify-between gap-2">
+                                <div>
+                                  <p className="text-[#6B6B6B] uppercase text-[10px]">
+                                    Items ({order.items?.length || 0})
+                                  </p>
+                                  <p className="mt-0.5">
+                                    {(order.items || [])
+                                      .map((it) => `${it.quantity}× ${it.product_name}`)
+                                      .join(', ') || '—'}
+                                  </p>
+                                </div>
+                                {order.payment_method === 'razorpay' &&
+                                  order.payment_reference &&
+                                  order.payment_status === 'paid' && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setRefundTarget({
+                                          paymentId: order.payment_reference,
+                                          orderNumber: order.order_number,
+                                          maxInr:
+                                            Number(order.total_amount) -
+                                            Number(order.refunded_amount || 0),
+                                        });
+                                        setRefundAmount('');
+                                      }}
+                                      className="self-start px-3 py-1 border border-red-300 text-red-700 bg-white text-[10px] uppercase tracking-[0.12em] hover:bg-red-50 cursor-pointer"
+                                    >
+                                      Issue Razorpay Refund
+                                    </button>
+                                  )}
                               </div>
                             </div>
                           </td>
@@ -540,6 +690,180 @@ export function AdminPayments() {
                 )}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {/* TAB: RAZORPAY LIVE LEDGER & REFUNDS */}
+      {activeTab === 'razorpay_live' && (
+        <div className="space-y-6">
+          {actionNotice && (
+            <div className="p-3 bg-[#F9F8F6] border border-[#111111] font-mono text-xs text-[#111111]">
+              {actionNotice}
+            </div>
+          )}
+          {rzpError && (
+            <div className="p-4 bg-red-50 border border-red-200 text-xs text-red-800 flex items-center justify-between gap-4">
+              <span>{rzpError}</span>
+              <button
+                type="button"
+                onClick={fetchRazorpayLedger}
+                className="px-3 py-1.5 border border-red-300 bg-white font-mono uppercase text-[10px] cursor-pointer"
+              >
+                Retry
+              </button>
+            </div>
+          )}
+
+          <div className="bg-white border border-[#E5E5E0]">
+            <div className="px-5 py-4 border-b border-[#E5E5E0] flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-semibold flex items-center gap-2">
+                  <CreditCard className="w-4 h-4" /> Razorpay Live Payments
+                </h2>
+                <p className="text-[11px] text-[#6B6B6B] mt-0.5">
+                  Captured, failed, and refunded transactions fetched directly from Razorpay API.
+                </p>
+              </div>
+              <a
+                href="https://dashboard.razorpay.com/app/payments"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 font-mono text-[11px] uppercase tracking-[0.12em] text-[#111111] hover:underline"
+              >
+                Open Razorpay Dashboard <ArrowUpRight className="w-3.5 h-3.5" />
+              </a>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-[#E5E5E0] font-mono text-[10px] uppercase tracking-[0.12em] text-[#6B6B6B]">
+                    <th className="py-3 px-5">Date</th>
+                    <th className="py-3 px-4">Payment ID / RZP Order ID</th>
+                    <th className="py-3 px-4">Internal Order</th>
+                    <th className="py-3 px-4">Method</th>
+                    <th className="py-3 px-4">Status</th>
+                    <th className="py-3 px-4 text-right">Amount</th>
+                    <th className="py-3 px-5 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E5E5E0]">
+                  {(rzpData?.payments || []).map((p) => (
+                    <tr key={p.id} className="hover:bg-[#F9F8F6]/60">
+                      <td className="py-3 px-5 font-mono text-[11px] text-[#6B6B6B] whitespace-nowrap">
+                        {formatDateTime(p.created_at, true)}
+                      </td>
+                      <td className="py-3 px-4 font-mono text-[11px]">
+                        <p className="text-[#111111] font-medium">{p.id}</p>
+                        <p className="text-[10px] text-[#6B6B6B]">{p.order_id}</p>
+                      </td>
+                      <td className="py-3 px-4 font-mono text-[11px]">
+                        <p>{p.order_number || '—'}</p>
+                        {p.email && <p className="text-[10px] text-[#6B6B6B]">{p.email}</p>}
+                      </td>
+                      <td className="py-3 px-4 font-mono uppercase text-[10px]">
+                        {p.method || '—'}
+                      </td>
+                      <td className="py-3 px-4">
+                        <StatusBadge status={p.refund_status ? `${p.status} (${p.refund_status})` : p.status} />
+                      </td>
+                      <td className="py-3 px-4 text-right font-mono font-medium">
+                        {formatCurrencyMinor(p.amount, p.currency)}
+                        {p.amount_refunded > 0 && (
+                          <p className="text-[10px] text-red-700">
+                            -{formatCurrencyMinor(p.amount_refunded, p.currency)}
+                          </p>
+                        )}
+                      </td>
+                      <td className="py-3 px-5 text-right font-mono space-x-1.5 whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleReconcileOrder({
+                              paymentId: p.id,
+                              razorpayOrderId: p.order_id,
+                              orderNumber: p.order_number,
+                            })
+                          }
+                          className="px-2 py-1 border border-[#E5E5E0] text-[10px] uppercase hover:border-[#111111] cursor-pointer"
+                        >
+                          Reconcile
+                        </button>
+                        {p.status === 'captured' && p.amount - (p.amount_refunded || 0) > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRefundTarget({
+                                paymentId: p.id,
+                                orderNumber: p.order_number,
+                                maxInr: (p.amount - (p.amount_refunded || 0)) / 100,
+                              });
+                              setRefundAmount('');
+                            }}
+                            className="px-2 py-1 border border-red-300 text-red-700 text-[10px] uppercase hover:bg-red-50 cursor-pointer"
+                          >
+                            Refund
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                  {!rzpLoading && (rzpData?.payments || []).length === 0 && (
+                    <tr>
+                      <td colSpan={7} className="py-8 text-center text-[#6B6B6B]">
+                        No Razorpay transactions found yet.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Webhook Events Audit Log */}
+          <div className="bg-white border border-[#E5E5E0]">
+            <div className="px-5 py-4 border-b border-[#E5E5E0]">
+              <h2 className="text-sm font-semibold">Recent Razorpay Webhook Events</h2>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-[#E5E5E0] font-mono text-[10px] uppercase tracking-[0.12em] text-[#6B6B6B]">
+                    <th className="py-3 px-5">Received</th>
+                    <th className="py-3 px-4">Event Type</th>
+                    <th className="py-3 px-4">Order / Payment</th>
+                    <th className="py-3 px-4">Signature</th>
+                    <th className="py-3 px-5 text-right">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E5E5E0]">
+                  {(rzpData?.webhookEvents || []).map((w) => (
+                    <tr key={w.id}>
+                      <td className="py-2.5 px-5 font-mono text-[11px] text-[#6B6B6B]">
+                        {formatDateTime(w.created_at)}
+                      </td>
+                      <td className="py-2.5 px-4 font-mono">{w.event_type}</td>
+                      <td className="py-2.5 px-4 font-mono text-[11px]">
+                        {w.order_number || w.gateway_order_id || '—'} · {w.gateway_payment_id || ''}
+                      </td>
+                      <td className="py-2.5 px-4 font-mono text-[11px]">
+                        {w.signature_verified ? 'VERIFIED' : 'UNVERIFIED'}
+                      </td>
+                      <td className="py-2.5 px-5 text-right font-mono uppercase text-[10px]">
+                        {w.processing_status}
+                      </td>
+                    </tr>
+                  ))}
+                  {!rzpLoading && (rzpData?.webhookEvents || []).length === 0 && (
+                    <tr>
+                      <td colSpan={5} className="py-6 text-center text-[#6B6B6B]">
+                        No webhook logs recorded in database yet.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       )}
@@ -741,6 +1065,66 @@ export function AdminPayments() {
 
       {invoiceOrder && (
         <GstInvoiceModal order={invoiceOrder} onClose={() => setInvoiceOrder(null)} />
+      )}
+
+      {refundTarget && (
+        <div
+          className="fixed inset-0 z-50 bg-[#111111]/45 flex items-center justify-center p-4"
+          onClick={() => setRefundTarget(null)}
+        >
+          <form
+            onSubmit={handleSubmitRefund}
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white border border-[#E5E5E0] w-full max-w-md p-6 space-y-4 text-xs"
+          >
+            <h3 className="text-base font-semibold">Issue Razorpay Refund</h3>
+            <p className="text-[#6B6B6B] font-mono text-[11px]">
+              Payment: {refundTarget.paymentId}{' '}
+              {refundTarget.orderNumber ? `· ${refundTarget.orderNumber}` : ''}
+            </p>
+            <div>
+              <label className="block font-mono uppercase tracking-[0.12em] text-[#6B6B6B] mb-1">
+                Refund Amount INR (leave blank for full {formatINR(refundTarget.maxInr)})
+              </label>
+              <input
+                type="number"
+                step="0.01"
+                min="1"
+                max={refundTarget.maxInr}
+                value={refundAmount}
+                onChange={(e) => setRefundAmount(e.target.value)}
+                placeholder={String(refundTarget.maxInr)}
+                className="w-full px-3 py-2 font-mono border border-[#E5E5E0]"
+              />
+            </div>
+            <div>
+              <label className="block font-mono uppercase tracking-[0.12em] text-[#6B6B6B] mb-1">
+                Reason
+              </label>
+              <input
+                value={refundReason}
+                onChange={(e) => setRefundReason(e.target.value)}
+                className="w-full px-3 py-2 border border-[#E5E5E0]"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setRefundTarget(null)}
+                className="px-4 py-2 border border-[#E5E5E0] font-mono uppercase cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={refundSubmitting}
+                className="px-4 py-2 bg-[#111111] text-white font-mono uppercase cursor-pointer disabled:opacity-50"
+              >
+                {refundSubmitting ? 'Processing...' : 'Confirm Refund'}
+              </button>
+            </div>
+          </form>
+        </div>
       )}
     </div>
   );

@@ -1,4 +1,5 @@
 import nodemailer from 'nodemailer';
+import { buildServerAppUrl } from './_app-url.js';
 
 function escapeHtml(value) {
   return String(value ?? '')
@@ -87,7 +88,9 @@ export async function sendTransactionalEmail(
   return { ok: false, provider: null, error: 'No SMTP or Resend credentials configured.' };
 }
 
-export function buildOrderEmailHtml(order) {
+export function buildOrderEmailHtml(order, env = process.env) {
+  const accountUrl = buildServerAppUrl('/account', env);
+  const accountLabel = accountUrl.replace(/^https?:\/\//i, '');
   const items = Array.isArray(order?.items) ? order.items : [];
   const addr = order?.shipping_address || {};
   const isPaid = String(order?.payment_status || '').toLowerCase() === 'paid';
@@ -230,7 +233,7 @@ export function buildOrderEmailHtml(order) {
 
         <tr>
           <td style="padding:16px 28px;border-top:1px solid #E5E5E0;font-size:11px;color:#6B6B6B;text-align:center;">
-            Track your order anytime at <a href="https://kova-studio-opal.vercel.app/account" style="color:#111111;">kova-studio-opal.vercel.app/account</a>
+            Track your order anytime at <a href="${escapeHtml(accountUrl)}" style="color:#111111;">${escapeHtml(accountLabel)}</a>
           </td>
         </tr>
       </table>

@@ -291,6 +291,7 @@ export function ProductFormModal({ isOpen, editingProduct = null, onClose }) {
                 onChange={(e) => setForm({ ...form, gst_rate: Number(e.target.value) })}
                 className="w-full px-3 py-2 font-mono border border-[#E5E5E0] bg-white"
               >
+                <option value={0}>0% (Exempt)</option>
                 <option value={5}>5%</option>
                 <option value={12}>12%</option>
                 <option value={18}>18%</option>

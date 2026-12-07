@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Check, Plus, Trash2, RotateCcw } from 'lucide-react';
 import { useStoreData } from '../../stores/storeData';
 import { INDIAN_STATES, formatINR } from '../../utils/commerce';
+import { buildAppUrl } from '../../utils/appUrl';
 
 export function AdminSettings() {
   const storeSettings = useStoreData((s) => s.storeSettings);
@@ -25,9 +26,21 @@ export function AdminSettings() {
 
   const handleSaveSettings = (e) => {
     e.preventDefault();
+    const parsePrefixList = (val) =>
+      Array.isArray(val)
+        ? val
+        : String(val || '')
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean);
+
     updateStoreSettings({
       ...form,
       default_gst_rate: Number(form.default_gst_rate),
+      next_invoice_seq: Number(form.next_invoice_seq || 1003),
+      tax_inclusive: form.tax_inclusive !== false,
+      charge_gst_on_shipping: Boolean(form.charge_gst_on_shipping),
+      shipping_gst_rate: Number(form.shipping_gst_rate ?? 18),
       free_shipping_threshold: Number(form.free_shipping_threshold),
       standard_shipping_rate: Number(form.standard_shipping_rate),
       express_shipping_rate: Number(form.express_shipping_rate),
@@ -35,6 +48,11 @@ export function AdminSettings() {
         Metro: Number(form.zone_rates?.Metro ?? 149),
         'Rest of India': Number(form.zone_rates?.['Rest of India'] ?? 199),
         'North East & Islands': Number(form.zone_rates?.['North East & Islands'] ?? 299),
+      },
+      pincode_rules: {
+        enabled: Boolean(form.pincode_rules?.enabled),
+        blocked_prefixes: parsePrefixList(form.pincode_rules?.blocked_prefixes),
+        serviceable_prefixes: parsePrefixList(form.pincode_rules?.serviceable_prefixes),
       },
     });
     setSavedToast(true);
@@ -149,13 +167,106 @@ export function AdminSettings() {
               <label className="block font-mono uppercase tracking-[0.12em] text-[#6B6B6B] mb-1">
                 Default GST Rate (%)
               </label>
+              <select
+                value={Number(form.default_gst_rate ?? 18)}
+                onChange={(e) => setForm({ ...form, default_gst_rate: Number(e.target.value) })}
+                className="w-full px-3 py-2 font-mono border border-[#E5E5E0] bg-white focus:outline-none focus:border-[#111111]"
+              >
+                <option value={0}>0% (Exempt)</option>
+                <option value={5}>5%</option>
+                <option value={12}>12%</option>
+                <option value={18}>18%</option>
+                <option value={28}>28%</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 border-t border-[#E5E5E0]">
+            <div className="sm:col-span-2">
+              <label className="block font-mono uppercase tracking-[0.12em] text-[#6B6B6B] mb-1">
+                Registered Business Address
+              </label>
               <input
-                type="number"
-                value={form.default_gst_rate}
-                onChange={(e) => setForm({ ...form, default_gst_rate: e.target.value })}
+                value={form.business_address || ''}
+                onChange={(e) => setForm({ ...form, business_address: e.target.value })}
+                placeholder="42 Indiranagar 100 Feet Road, Bengaluru 560038"
+                className="w-full px-3 py-2 border border-[#E5E5E0] focus:outline-none focus:border-[#111111]"
+              />
+            </div>
+            <div>
+              <label className="block font-mono uppercase tracking-[0.12em] text-[#6B6B6B] mb-1">
+                Currency &amp; Region
+              </label>
+              <input
+                value={form.currency_code || 'INR'}
+                onChange={(e) => setForm({ ...form, currency_code: e.target.value.toUpperCase() })}
                 className="w-full px-3 py-2 font-mono border border-[#E5E5E0] focus:outline-none focus:border-[#111111]"
               />
             </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+            <div>
+              <label className="block font-mono uppercase tracking-[0.12em] text-[#6B6B6B] mb-1">
+                Support Email
+              </label>
+              <input
+                type="email"
+                value={form.support_email || ''}
+                onChange={(e) => setForm({ ...form, support_email: e.target.value })}
+                className="w-full px-3 py-2 border border-[#E5E5E0] focus:outline-none focus:border-[#111111]"
+              />
+            </div>
+            <div>
+              <label className="block font-mono uppercase tracking-[0.12em] text-[#6B6B6B] mb-1">
+                Support Phone
+              </label>
+              <input
+                value={form.support_phone || ''}
+                onChange={(e) => setForm({ ...form, support_phone: e.target.value })}
+                className="w-full px-3 py-2 font-mono border border-[#E5E5E0] focus:outline-none focus:border-[#111111]"
+              />
+            </div>
+            <div>
+              <label className="block font-mono uppercase tracking-[0.12em] text-[#6B6B6B] mb-1">
+                Invoice Prefix
+              </label>
+              <input
+                value={form.invoice_prefix || 'INV/KV/26-27/'}
+                onChange={(e) => setForm({ ...form, invoice_prefix: e.target.value })}
+                className="w-full px-3 py-2 font-mono border border-[#E5E5E0] focus:outline-none focus:border-[#111111]"
+              />
+            </div>
+            <div>
+              <label className="block font-mono uppercase tracking-[0.12em] text-[#6B6B6B] mb-1">
+                Next Invoice Sequence
+              </label>
+              <input
+                type="number"
+                value={form.next_invoice_seq ?? 1003}
+                onChange={(e) => setForm({ ...form, next_invoice_seq: e.target.value })}
+                className="w-full px-3 py-2 font-mono border border-[#E5E5E0] focus:outline-none focus:border-[#111111]"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-6 pt-2">
+            <label className="inline-flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={form.tax_inclusive !== false}
+                onChange={(e) => setForm({ ...form, tax_inclusive: e.target.checked })}
+              />
+              <span>Product prices are GST-inclusive (MRP mode)</span>
+            </label>
+            <label className="inline-flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={Boolean(form.charge_gst_on_shipping)}
+                onChange={(e) => setForm({ ...form, charge_gst_on_shipping: e.target.checked })}
+              />
+              <span>Apply GST ({form.shipping_gst_rate ?? 18}%) on shipping charges</span>
+            </label>
           </div>
         </section>
 
@@ -226,6 +337,108 @@ export function AdminSettings() {
                 />
               </div>
             ))}
+          </div>
+
+          <div className="pt-4 border-t border-[#E5E5E0] space-y-3">
+            <label className="inline-flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={Boolean(form.pincode_rules?.enabled)}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    pincode_rules: {
+                      ...(form.pincode_rules || {}),
+                      enabled: e.target.checked,
+                    },
+                  })
+                }
+              />
+              <span className="font-medium">Enable Pincode Prefix Delivery Rules</span>
+            </label>
+            {form.pincode_rules?.enabled && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block font-mono uppercase tracking-[0.12em] text-[#6B6B6B] mb-1">
+                    Allowed Pincode Prefixes (comma separated, blank = all)
+                  </label>
+                  <input
+                    value={
+                      Array.isArray(form.pincode_rules?.serviceable_prefixes)
+                        ? form.pincode_rules.serviceable_prefixes.join(', ')
+                        : form.pincode_rules?.serviceable_prefixes || ''
+                    }
+                    onChange={(e) =>
+                      setForm({
+                        ...form,
+                        pincode_rules: {
+                          ...(form.pincode_rules || {}),
+                          serviceable_prefixes: e.target.value,
+                        },
+                      })
+                    }
+                    placeholder="e.g. 56, 40, 11"
+                    className="w-full px-3 py-2 font-mono border border-[#E5E5E0] focus:outline-none focus:border-[#111111]"
+                  />
+                </div>
+                <div>
+                  <label className="block font-mono uppercase tracking-[0.12em] text-[#6B6B6B] mb-1">
+                    Blocked Pincode Prefixes (comma separated)
+                  </label>
+                  <input
+                    value={
+                      Array.isArray(form.pincode_rules?.blocked_prefixes)
+                        ? form.pincode_rules.blocked_prefixes.join(', ')
+                        : form.pincode_rules?.blocked_prefixes || ''
+                    }
+                    onChange={(e) =>
+                      setForm({
+                        ...form,
+                        pincode_rules: {
+                          ...(form.pincode_rules || {}),
+                          blocked_prefixes: e.target.value,
+                        },
+                      })
+                    }
+                    placeholder="e.g. 799, 194"
+                    className="w-full px-3 py-2 font-mono border border-[#E5E5E0] focus:outline-none focus:border-[#111111]"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* Notifications & Webhook */}
+        <section className="bg-white border border-[#E5E5E0] p-6 space-y-4">
+          <h2 className="text-base font-semibold">Email Notifications &amp; Webhook Endpoints</h2>
+          <div className="flex flex-wrap gap-6">
+            <label className="inline-flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={form.send_order_confirmation_email !== false}
+                onChange={(e) =>
+                  setForm({ ...form, send_order_confirmation_email: e.target.checked })
+                }
+              />
+              <span>Send order confirmation email automatically</span>
+            </label>
+            <label className="inline-flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={form.send_payment_receipt_email !== false}
+                onChange={(e) =>
+                  setForm({ ...form, send_payment_receipt_email: e.target.checked })
+                }
+              />
+              <span>Send Razorpay payment receipt email on webhook capture</span>
+            </label>
+          </div>
+          <div className="p-3.5 bg-[#F9F8F6] border border-[#E5E5E0] font-mono text-[11px] space-y-1">
+            <p className="text-[#6B6B6B]">Production App URL &amp; Razorpay Webhook URL:</p>
+            <p className="text-[#111111] break-all">
+              Webhook: {buildAppUrl('/api/razorpay/webhook')}
+            </p>
           </div>
         </section>
 

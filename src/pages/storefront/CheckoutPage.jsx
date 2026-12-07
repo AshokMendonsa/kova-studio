@@ -19,10 +19,14 @@ import { useAuthStore } from '../../stores/authStore';
 import { useStoreData } from '../../stores/storeData';
 import {
   INDIAN_STATES,
+  buildSellerSnapshot,
   calculateOrderTotals,
   formatINR,
   generateOrderIdentifiers,
+  validatePincodeDelivery,
 } from '../../utils/commerce';
+import { buildAppUrl, getAppUrl } from '../../utils/appUrl';
+import { getSupabaseAccessToken } from '../../lib/supabaseSync';
 import { SafeImage } from '../../components/SafeImage';
 import { GstInvoiceModal } from '../../components/GstInvoiceModal';
 import { PaymentTerminalModal } from '../../components/PaymentTerminalModal';
@@ -61,6 +65,7 @@ export function CheckoutPage() {
   const orders = useStoreData((s) => s.orders);
   const storeSettings = useStoreData((s) => s.storeSettings);
   const createOrder = useStoreData((s) => s.createOrder);
+  const upsertVerifiedOrder = useStoreData((s) => s.upsertVerifiedOrder);
 
   const defaultAddr = user?.addresses?.[0];
 
@@ -444,7 +449,7 @@ export function CheckoutPage() {
   };
 
   const buildOrderDraft = (method, sourceForm = form) => {
-    const { orderNumber, invoiceNumber } = generateOrderIdentifiers(orders.length);
+    const { orderNumber, invoiceNumber } = generateOrderIdentifiers(orders.length, storeSettings);
     return {
       order_number: orderNumber,
       invoice_number: invoiceNumber,
@@ -462,6 +467,10 @@ export function CheckoutPage() {
       status: method === 'cod' ? 'Pending' : 'Confirmed',
       payment_method: method,
       payment_status: method === 'cod' ? 'pending' : 'paid',
+      currency: storeSettings.currency_code || 'INR',
+      seller_snapshot: buildSellerSnapshot(storeSettings),
+      tax_inclusive: totals.taxInclusive,
+      shipping_gst_amount: totals.shippingGstAmount,
       upi_vpa: method === 'upi' ? upiVpa.trim() || 'success@upi' : undefined,
       coupon_code: totals.couponEval.valid ? activeCoupon.code : null,
       discount_amount: totals.discountAmount,
@@ -506,7 +515,7 @@ export function CheckoutPage() {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        origin: window.location.origin,
+        origin: getAppUrl(),
         orderNumber: draftOrder.order_number,
         invoiceNumber: draftOrder.invoice_number,
         customerName: draftOrder.customer_name,
@@ -578,15 +587,37 @@ export function CheckoutPage() {
       throw new Error('Failed to load Razorpay Checkout SDK.');
     }
 
+    const accessToken = await getSupabaseAccessToken();
+    const authHeaders = {
+      'Content-Type': 'application/json',
+      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+    };
+
     const orderResp = await fetch('/api/razorpay/create-order', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders,
       body: JSON.stringify({
         orderNumber: draftOrder.order_number,
         invoiceNumber: draftOrder.invoice_number,
         totalAmount: draftOrder.total_amount,
+        customerName: draftOrder.customer_name,
         customerEmail: draftOrder.customer_email,
+        customerPhone: draftOrder.customer_phone,
+        shippingAddress: draftOrder.shipping_address,
+        shippingSpeed,
+        couponCode: draftOrder.coupon_code,
         taxType: draftOrder.tax_type,
+        items: items.map((it) => ({
+          id: it.id,
+          sku: it.sku,
+          variantSku: it.variantSku,
+          variantName: it.variantName,
+          name: it.name,
+          hsn_code: it.hsn_code,
+          gst_rate: it.gst_rate,
+          price_inr: it.price_inr,
+          quantity: it.quantity,
+        })),
       }),
     });
 
@@ -600,7 +631,7 @@ export function CheckoutPage() {
       amount: orderData.amount,
       currency: orderData.currency || 'INR',
       name: storeSettings.store_name || 'KOVA Studio',
-      description: `Order ${draftOrder.order_number}`,
+      description: `Order ${orderData.orderNumber || draftOrder.order_number}`,
       order_id: orderData.orderId,
       prefill: {
         name: draftOrder.customer_name,
@@ -608,8 +639,8 @@ export function CheckoutPage() {
         contact: draftOrder.customer_phone,
       },
       notes: {
-        order_number: draftOrder.order_number,
-        invoice_number: draftOrder.invoice_number,
+        order_number: orderData.orderNumber || draftOrder.order_number,
+        invoice_number: orderData.invoiceNumber || draftOrder.invoice_number,
       },
       theme: {
         color: '#111111',
@@ -625,27 +656,54 @@ export function CheckoutPage() {
       },
       handler: async (response) => {
         try {
+          const freshToken = await getSupabaseAccessToken();
           const verifyResp = await fetch('/api/razorpay/verify-payment', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(response),
+            headers: {
+              'Content-Type': 'application/json',
+              ...(freshToken ? { Authorization: `Bearer ${freshToken}` } : {}),
+            },
+            body: JSON.stringify({
+              ...response,
+              internalOrderId: orderData.internalOrderId || undefined,
+              orderNumber: orderData.orderNumber || draftOrder.order_number,
+            }),
           });
           const verifyData = await verifyResp.json();
           if (!verifyResp.ok || !verifyData.verified) {
             throw new Error(verifyData.error || 'Razorpay signature verification failed.');
           }
 
-          const created = createOrder({
-            ...draftOrder,
-            status: 'Confirmed',
-            payment_method: 'razorpay',
-            payment_status: 'paid',
-            payment_reference: response.razorpay_payment_id,
-          });
+          const verifiedOrder = verifyData.order
+            ? upsertVerifiedOrder(verifyData.order, {
+                ...draftOrder,
+                order_number: orderData.orderNumber || draftOrder.order_number,
+                invoice_number: orderData.invoiceNumber || draftOrder.invoice_number,
+                razorpay_order_id: orderData.orderId,
+                payment_method: 'razorpay',
+                payment_channel: verifyData.payment_method || 'razorpay',
+                payment_status: 'paid',
+                status: 'Confirmed',
+                payment_reference: response.razorpay_payment_id,
+              })
+            : createOrder(
+                {
+                  ...draftOrder,
+                  order_number: orderData.orderNumber || draftOrder.order_number,
+                  invoice_number: orderData.invoiceNumber || draftOrder.invoice_number,
+                  razorpay_order_id: orderData.orderId,
+                  status: 'Confirmed',
+                  payment_method: 'razorpay',
+                  payment_channel: verifyData.payment_method || 'razorpay',
+                  payment_status: 'paid',
+                  payment_reference: response.razorpay_payment_id,
+                },
+                { skipConfirmationEmail: Boolean(verifyData.email_sent) }
+              );
 
           clearCart();
           setFailedPayment(null);
-          setCompletedOrder(created);
+          setCompletedOrder(verifiedOrder);
         } catch (err) {
           triggerPaymentFailure({
             reason: err.message || 'Razorpay verification failed.',
@@ -709,9 +767,10 @@ export function CheckoutPage() {
       return;
     }
 
-    if (!/^\d{6}$/.test(resolvedForm.pincode.trim())) {
+    const pinCheck = validatePincodeDelivery(resolvedForm.pincode, storeSettings);
+    if (!pinCheck.valid) {
       triggerPaymentFailure({
-        reason: 'Please enter a valid 6-digit Indian pincode before proceeding to payment.',
+        reason: pinCheck.reason,
         gateway: 'Checkout Details',
       });
       return;
@@ -1463,7 +1522,7 @@ export function CheckoutPage() {
             {/* GST + Totals */}
             <div className="space-y-2 pt-3 border-t border-[#E5E5E0]">
               <div className="flex justify-between text-[#6B6B6B]">
-                <span>Subtotal (MRP incl. GST)</span>
+                <span>Subtotal ({totals.taxInclusive ? 'MRP incl. GST' : 'Excl. GST'})</span>
                 <span className="font-mono text-[#111111]">
                   {formatINR(totals.subtotal)}
                 </span>

@@ -137,11 +137,54 @@ export function calculateShipping({
   return Number(baseZoneRate);
 }
 
+export function validatePincodeDelivery(pincode, storeSettings = {}) {
+  const cleanPin = String(pincode || '').trim();
+  if (!/^\d{6}$/.test(cleanPin)) {
+    return { valid: false, reason: 'Please enter a valid 6-digit Indian pincode.' };
+  }
+  const rules = storeSettings?.pincode_rules;
+  if (!rules || !rules.enabled) {
+    return { valid: true };
+  }
+
+  const blocked = Array.isArray(rules.blocked_prefixes) ? rules.blocked_prefixes : [];
+  if (blocked.some((p) => p && cleanPin.startsWith(String(p).trim()))) {
+    return { valid: false, reason: `Delivery is currently unavailable for pincode ${cleanPin}.` };
+  }
+
+  const serviceable = Array.isArray(rules.serviceable_prefixes)
+    ? rules.serviceable_prefixes.filter(Boolean)
+    : [];
+  if (
+    serviceable.length > 0 &&
+    !serviceable.some((p) => cleanPin.startsWith(String(p).trim()))
+  ) {
+    return {
+      valid: false,
+      reason: `Pincode ${cleanPin} is outside configured serviceable delivery prefixes.`,
+    };
+  }
+
+  return { valid: true };
+}
+
+export function buildSellerSnapshot(storeSettings = {}) {
+  return {
+    store_name: storeSettings.store_name || 'KOVA Studio',
+    legal_name: storeSettings.legal_name || 'KOVA Essentials Private Limited',
+    gstin: storeSettings.gstin || '29AABCK4829L1Z5',
+    store_state: storeSettings.store_state || 'Karnataka',
+    business_address:
+      storeSettings.business_address || '42 Indiranagar 100 Feet Road, Bengaluru 560038',
+    support_email: storeSettings.support_email || 'care@kova.studio',
+    support_phone: storeSettings.support_phone || '+91 80 4120 8890',
+    currency_code: storeSettings.currency_code || 'INR',
+  };
+}
+
 /**
- * Calculates Indian GST breakdown (tax-exclusive or tax-inclusive configurable).
- * KOVA prices are GST-inclusive on storefront display, and broken down cleanly on invoice
- * OR added cleanly at checkout—here we treat item unit prices as GST-inclusive MRP
- * and extract exact CGST/SGST or IGST components per HSN rate for transparent GST invoicing.
+ * Calculates Indian GST breakdown (configurable GST-inclusive or GST-exclusive)
+ * including optional GST on shipping fees and proportional coupon discounting.
  */
 export function calculateOrderTotals({
   items,
@@ -151,16 +194,16 @@ export function calculateOrderTotals({
   shippingSpeed = 'standard',
   storeSettings,
 }) {
-  const subtotal = items.reduce(
-    (sum, item) => sum + Number(item.price_inr) * Number(item.quantity),
-    0
-  );
+  const taxInclusive = storeSettings?.tax_inclusive !== false;
+  const subtotal = Math.round(
+    items.reduce((sum, item) => sum + Number(item.price_inr) * Number(item.quantity), 0) * 100
+  ) / 100;
 
   const couponEval = coupon
     ? evaluateCoupon(coupon, subtotal)
     : { valid: false, discount: 0, message: '' };
   const discountAmount = couponEval.valid ? couponEval.discount : 0;
-  const discountedSubtotal = Math.max(0, subtotal - discountAmount);
+  const discountedSubtotal = Math.round(Math.max(0, subtotal - discountAmount) * 100) / 100;
 
   // Determine GST regime: CGST+SGST (intra-state) vs IGST (inter-state)
   const taxMode = storeSettings?.tax_mode || 'auto';
@@ -176,17 +219,33 @@ export function calculateOrderTotals({
     taxType = destState && destState !== storeState ? 'IGST' : 'CGST_SGST';
   }
 
-  // Proportional discount factor across items for GST calculation
   const discountRatio = subtotal > 0 ? discountedSubtotal / subtotal : 1;
 
-  let totalTax = 0;
+  let itemsTax = 0;
+  let itemsTaxable = 0;
   const enrichedItems = items.map((item) => {
-    const lineGross = Number(item.price_inr) * Number(item.quantity);
-    const taxableGross = lineGross * discountRatio;
+    const qty = Number(item.quantity);
+    const unitPrice = Number(item.price_inr);
+    const lineGross = unitPrice * qty;
+    const lineAfterDiscount = lineGross * discountRatio;
     const gstRate = Number(item.gst_rate ?? storeSettings?.default_gst_rate ?? 18);
-    // Extract inclusive GST: tax = gross - gross / (1 + rate/100)
-    const taxAmount = taxableGross - taxableGross / (1 + gstRate / 100);
-    totalTax += taxAmount;
+
+    let taxAmount = 0;
+    let taxableLine = 0;
+    let lineTotal = 0;
+
+    if (taxInclusive) {
+      taxAmount = gstRate > 0 ? lineAfterDiscount - lineAfterDiscount / (1 + gstRate / 100) : 0;
+      taxableLine = lineAfterDiscount - taxAmount;
+      lineTotal = lineGross;
+    } else {
+      taxableLine = lineAfterDiscount;
+      taxAmount = (taxableLine * gstRate) / 100;
+      lineTotal = lineGross + (lineGross * gstRate) / 100;
+    }
+
+    itemsTax += taxAmount;
+    itemsTaxable += taxableLine;
     return {
       product_id: item.id,
       product_name: item.name,
@@ -194,19 +253,12 @@ export function calculateOrderTotals({
       variant_name: item.variantName || 'Standard',
       hsn_code: item.hsn_code || '8504',
       gst_rate: gstRate,
-      quantity: item.quantity,
-      unit_price: Number(item.price_inr),
+      quantity: qty,
+      unit_price: unitPrice,
       tax_amount: Math.round(taxAmount * 100) / 100,
-      line_total: Math.round(lineGross * 100) / 100,
+      line_total: Math.round(lineTotal * 100) / 100,
     };
   });
-
-  totalTax = Math.round(totalTax * 100) / 100;
-  const cgstAmount =
-    taxType === 'CGST_SGST' ? Math.round((totalTax / 2) * 100) / 100 : 0;
-  const sgstAmount =
-    taxType === 'CGST_SGST' ? Math.round((totalTax - cgstAmount) * 100) / 100 : 0;
-  const igstAmount = taxType === 'IGST' ? totalTax : 0;
 
   const shippingFee = calculateShipping({
     discountedSubtotal,
@@ -215,13 +267,32 @@ export function calculateOrderTotals({
     storeSettings,
   });
 
-  const taxableValue = Math.round((discountedSubtotal - totalTax) * 100) / 100;
-  const totalAmount = Math.round((discountedSubtotal + shippingFee) * 100) / 100;
+  const chargeShippingGst = Boolean(storeSettings?.charge_gst_on_shipping);
+  const shippingGstRate = Number(storeSettings?.shipping_gst_rate ?? 18);
+  let shippingGstAmount = 0;
+  if (chargeShippingGst && shippingFee > 0 && shippingGstRate > 0) {
+    shippingGstAmount = taxInclusive
+      ? Math.round((shippingFee - shippingFee / (1 + shippingGstRate / 100)) * 100) / 100
+      : Math.round(((shippingFee * shippingGstRate) / 100) * 100) / 100;
+  }
+
+  const totalTax = Math.round((itemsTax + shippingGstAmount) * 100) / 100;
+  const cgstAmount =
+    taxType === 'CGST_SGST' ? Math.round((totalTax / 2) * 100) / 100 : 0;
+  const sgstAmount =
+    taxType === 'CGST_SGST' ? Math.round((totalTax - cgstAmount) * 100) / 100 : 0;
+  const igstAmount = taxType === 'IGST' ? totalTax : 0;
+
+  const taxableValue = Math.round(itemsTaxable * 100) / 100;
+  const totalAmount = taxInclusive
+    ? Math.round((discountedSubtotal + shippingFee) * 100) / 100
+    : Math.round((discountedSubtotal + itemsTax + shippingFee + shippingGstAmount) * 100) / 100;
 
   return {
-    subtotal: Math.round(subtotal * 100) / 100,
+    taxInclusive,
+    subtotal,
     discountAmount,
-    discountedSubtotal: Math.round(discountedSubtotal * 100) / 100,
+    discountedSubtotal,
     taxableValue,
     taxType,
     cgstAmount,
@@ -229,17 +300,19 @@ export function calculateOrderTotals({
     igstAmount,
     totalTax,
     shippingFee,
+    shippingGstAmount,
     totalAmount,
     couponEval,
     enrichedItems,
   };
 }
 
-export function generateOrderIdentifiers(existingCount = 0) {
-  const seq = 1003 + existingCount;
+export function generateOrderIdentifiers(existingCount = 0, storeSettings = {}) {
+  const seq = Number(storeSettings?.next_invoice_seq || 1003 + existingCount);
+  const prefix = storeSettings?.invoice_prefix || 'INV/KV/26-27/';
   const rand = Math.floor(10 + Math.random() * 89);
   return {
     orderNumber: `KOVA-2026-${seq}`,
-    invoiceNumber: `INV/KV/26-27/${String(existingCount + 3).padStart(3, '0')}-${rand}`,
+    invoiceNumber: `${prefix}${String(existingCount + 3).padStart(3, '0')}-${rand}`,
   };
 }

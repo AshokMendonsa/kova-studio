@@ -35,7 +35,8 @@ export default async function handler(req, res) {
   try {
     const rawBody = await readRawBody(req);
     const signature = req.headers['x-razorpay-signature'];
-    const result = await handleRazorpayWebhook(rawBody, signature, process.env);
+    const eventId = req.headers['x-razorpay-event-id'] || '';
+    const result = await handleRazorpayWebhook(rawBody, signature, process.env, eventId);
     return res.status(result.status).json(result.data);
   } catch (err) {
     return res.status(500).json({ error: err?.message || 'Webhook processing error.' });

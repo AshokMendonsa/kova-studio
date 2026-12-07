@@ -1,3 +1,5 @@
+import { buildServerAppUrl } from '../_app-url.js';
+
 /**
  * Admin-only serverless endpoint to invite/provision a real Supabase staff account.
  * Verifies the caller's Supabase access token + admin role in public.profiles
@@ -77,9 +79,7 @@ export default async function handler(req, res) {
     const cleanRole = role === 'admin' ? 'admin' : 'staff';
 
     // 3. Invite staff member via Supabase Auth Admin API (sends email verification link)
-    const origin =
-      req.headers.origin ||
-      (req.headers.host ? `https://${req.headers.host}` : '');
+    const redirectTo = buildServerAppUrl('/staff/login', process.env, req);
     const inviteResp = await fetch(`${supabaseUrl}/auth/v1/invite`, {
       method: 'POST',
       headers: {
@@ -90,7 +90,7 @@ export default async function handler(req, res) {
       body: JSON.stringify({
         email: cleanEmail,
         data: { full_name: String(full_name || '').trim() || 'KOVA Staff' },
-        ...(origin ? { redirect_to: `${origin}/staff/login` } : {}),
+        ...(redirectTo ? { redirect_to: redirectTo } : {}),
       }),
     });
 

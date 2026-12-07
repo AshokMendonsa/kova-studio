@@ -10,6 +10,9 @@ import {
   createRazorpayOrder,
   verifyRazorpayPayment,
   handleRazorpayWebhook,
+  listRazorpayTransactions,
+  reconcileRazorpayPayment,
+  refundRazorpayPayment,
 } from './api/_payment-handlers.js';
 
 function readRawText(req) {
@@ -83,20 +86,38 @@ function attachPaymentMiddleware(middlewares, env) {
 
       if (urlObj.pathname === '/api/razorpay/create-order' && req.method === 'POST') {
         const body = await readJsonBody(req);
-        const result = await createRazorpayOrder(body, env);
+        const result = await createRazorpayOrder(body, env, req);
         return sendJson(result.status, result.data);
       }
 
       if (urlObj.pathname === '/api/razorpay/verify-payment' && req.method === 'POST') {
         const body = await readJsonBody(req);
-        const result = await verifyRazorpayPayment(body, env);
+        const result = await verifyRazorpayPayment(body, env, req);
+        return sendJson(result.status, result.data);
+      }
+
+      if (urlObj.pathname === '/api/razorpay/transactions' && req.method === 'GET') {
+        const result = await listRazorpayTransactions(env, req);
+        return sendJson(result.status, result.data);
+      }
+
+      if (urlObj.pathname === '/api/razorpay/reconcile' && req.method === 'POST') {
+        const body = await readJsonBody(req);
+        const result = await reconcileRazorpayPayment(body, env, req);
+        return sendJson(result.status, result.data);
+      }
+
+      if (urlObj.pathname === '/api/razorpay/refund' && req.method === 'POST') {
+        const body = await readJsonBody(req);
+        const result = await refundRazorpayPayment(body, env, req);
         return sendJson(result.status, result.data);
       }
 
       if (urlObj.pathname === '/api/razorpay/webhook' && req.method === 'POST') {
         const raw = await readRawText(req);
         const signature = req.headers['x-razorpay-signature'];
-        const result = await handleRazorpayWebhook(raw, signature, env);
+        const eventId = req.headers['x-razorpay-event-id'] || '';
+        const result = await handleRazorpayWebhook(raw, signature, env, eventId);
         return sendJson(result.status, result.data);
       }
 

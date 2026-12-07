@@ -196,35 +196,67 @@ export async function syncProductDelete(id, sku) {
   }
 }
 
+export async function getSupabaseAccessToken() {
+  if (!isSupabaseConfigured || !supabase) return '';
+  try {
+    const { data } = await supabase.auth.getSession();
+    return data?.session?.access_token || '';
+  } catch {
+    return '';
+  }
+}
+
 export async function syncOrderCreate(order) {
   if (!isSupabaseConfigured || !supabase) return null;
-  const { data: insertedOrder, error } = await supabase
+  const baseRow = {
+    order_number: order.order_number,
+    invoice_number: order.invoice_number,
+    user_id: isUuid(order.user_id) ? order.user_id : null,
+    customer_name: order.customer_name,
+    customer_email: order.customer_email,
+    customer_phone: order.customer_phone || '',
+    shipping_address: order.shipping_address,
+    status: order.status,
+    payment_method: order.payment_method,
+    payment_status: order.payment_status,
+    payment_reference: order.payment_reference || '',
+    payment_channel: order.payment_channel || '',
+    coupon_code: order.coupon_code || null,
+    discount_amount: Number(order.discount_amount || 0),
+    subtotal: Number(order.subtotal),
+    tax_type: order.tax_type,
+    cgst_amount: Number(order.cgst_amount || 0),
+    sgst_amount: Number(order.sgst_amount || 0),
+    igst_amount: Number(order.igst_amount || 0),
+    shipping_fee: Number(order.shipping_fee || 0),
+    total_amount: Number(order.total_amount),
+  };
+
+  const extendedRow = {
+    ...baseRow,
+    razorpay_order_id: order.razorpay_order_id || '',
+    currency: order.currency || 'INR',
+    seller_snapshot: order.seller_snapshot || {},
+    tax_inclusive: order.tax_inclusive !== false,
+    shipping_gst_amount: Number(order.shipping_gst_amount || 0),
+  };
+
+  let { data: insertedOrder, error } = await supabase
     .from('orders')
-    .insert({
-      order_number: order.order_number,
-      invoice_number: order.invoice_number,
-      user_id: isUuid(order.user_id) ? order.user_id : null,
-      customer_name: order.customer_name,
-      customer_email: order.customer_email,
-      customer_phone: order.customer_phone || '',
-      shipping_address: order.shipping_address,
-      status: order.status,
-      payment_method: order.payment_method,
-      payment_status: order.payment_status,
-      payment_reference: order.payment_reference || '',
-      payment_channel: order.payment_channel || '',
-      coupon_code: order.coupon_code || null,
-      discount_amount: Number(order.discount_amount || 0),
-      subtotal: Number(order.subtotal),
-      tax_type: order.tax_type,
-      cgst_amount: Number(order.cgst_amount || 0),
-      sgst_amount: Number(order.sgst_amount || 0),
-      igst_amount: Number(order.igst_amount || 0),
-      shipping_fee: Number(order.shipping_fee || 0),
-      total_amount: Number(order.total_amount),
-    })
+    .insert(extendedRow)
     .select()
     .maybeSingle();
+
+  if (error) {
+    // Graceful fallback if Step 8 SQL columns are not yet applied in Supabase
+    const retry = await supabase
+      .from('orders')
+      .insert(baseRow)
+      .select()
+      .maybeSingle();
+    insertedOrder = retry.data;
+    error = retry.error;
+  }
 
   if (error || !insertedOrder) return null;
 
@@ -297,7 +329,36 @@ export async function inviteStaffViaApi(payload) {
 
 export async function syncStoreSettings(patch) {
   if (!isSupabaseConfigured || !supabase) return;
-  await supabase.from('store_settings').update(patch).eq('id', 1);
+  const { error } = await supabase.from('store_settings').update(patch).eq('id', 1);
+  if (error) {
+    // Graceful fallback if Step 8 store_settings columns are not yet applied in Supabase
+    const legacyKeys = [
+      'store_name',
+      'legal_name',
+      'gstin',
+      'store_state',
+      'support_email',
+      'support_phone',
+      'default_gst_rate',
+      'tax_mode',
+      'free_shipping_threshold',
+      'standard_shipping_rate',
+      'express_shipping_rate',
+      'zone_rates',
+      'enable_razorpay',
+      'enable_stripe',
+      'enable_cod',
+      'razorpay_key_id',
+      'stripe_publishable_key',
+    ];
+    const legacyPatch = {};
+    for (const k of legacyKeys) {
+      if (k in patch) legacyPatch[k] = patch[k];
+    }
+    if (Object.keys(legacyPatch).length > 0) {
+      await supabase.from('store_settings').update(legacyPatch).eq('id', 1);
+    }
+  }
 }
 
 export async function syncSimpleInsert(table, payload) {

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { X, Lock, ShieldCheck, Loader2, AlertCircle, ExternalLink } from 'lucide-react';
 import { KovaLogo } from './KovaLogo';
 import { formatINR } from '../utils/commerce';
+import { buildAppUrl } from '../utils/appUrl';
 
 const PENDING_STRIPE_INTENT_KEY = 'kova_pending_stripe_intent';
 
@@ -139,7 +140,7 @@ export function StripePaymentModal({
       const { error, paymentIntent } = await stripeRef.current.confirmPayment({
         elements: elementsRef.current,
         confirmParams: {
-          return_url: `${window.location.origin}/checkout`,
+          return_url: buildAppUrl('/checkout'),
           receipt_email: draftOrder.customer_email,
         },
         redirect: 'if_required',
