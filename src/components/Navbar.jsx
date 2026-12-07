@@ -13,6 +13,7 @@ const NAV_LINKS = [
   { to: '/shop?category=tech', label: 'Tech' },
   { to: '/shop?category=workspace', label: 'Workspace' },
   { to: '/shop?category=carry', label: 'Carry' },
+  { to: '/track-order', label: 'Track Order' },
 ];
 
 export function Navbar() {

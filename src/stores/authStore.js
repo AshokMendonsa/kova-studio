@@ -75,7 +75,10 @@ async function fetchProfileForSession(sessionUser) {
     profile || {
       id: sessionUser.id,
       email: sessionUser.email,
-      full_name: sessionUser.user_metadata?.full_name || 'KOVA Member',
+      full_name:
+        sessionUser.user_metadata?.full_name ||
+        sessionUser.user_metadata?.name ||
+        'KOVA Member',
       phone: '',
       role: 'customer',
       permissions: DEFAULT_PERMS,
@@ -428,6 +431,38 @@ export const useAuthStore = create(
           recoveryMode: false,
           authMessage: 'Password updated successfully.',
         });
+        return { ok: true };
+      },
+
+      signInWithOAuth: async (provider) => {
+        if (!isSupabaseConfigured || !supabase) {
+          const msg = 'Social sign-in requires live Supabase Authentication configuration.';
+          set({ authError: msg });
+          return { ok: false, error: msg };
+        }
+        set({ loading: true, authError: null, authMessage: null });
+        const options = {
+          redirectTo: buildAppUrl('/account'),
+        };
+        if (provider === 'azure') {
+          options.scopes = 'email openid profile';
+        } else if (provider === 'google') {
+          options.queryParams = { prompt: 'select_account' };
+        }
+
+        const { error } = await supabase.auth.signInWithOAuth({
+          provider,
+          options,
+        });
+
+        if (error) {
+          const friendly =
+            /provider is not enabled|unsupported provider/i.test(error.message || '')
+              ? `${provider === 'azure' ? 'Microsoft / Outlook' : provider.toUpperCase()} OAuth is not enabled yet in Supabase Dashboard -> Authentication -> Providers.`
+              : error.message || 'OAuth sign-in failed.';
+          set({ loading: false, authError: friendly });
+          return { ok: false, error: friendly };
+        }
         return { ok: true };
       },
 

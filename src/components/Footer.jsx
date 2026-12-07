@@ -59,6 +59,11 @@ export function Footer() {
           </p>
           <ul className="space-y-2.5 text-xs text-[#6B6B6B]">
             <li>
+              <Link to="/track-order" className="text-[#111111] hover:underline">
+                Track Order &amp; Shipment
+              </Link>
+            </li>
+            <li>
               <Link to="/account" className="text-[#111111] hover:underline">
                 Account &amp; Orders
               </Link>

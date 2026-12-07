@@ -1,35 +1,28 @@
-import { buildOrderEmailHtml, sendTransactionalEmail } from '../_mailer.js';
+import { handleSendOrderConfirmation, handleTrackOrder } from '../_track-order.js';
 
 export default async function handler(req, res) {
+  const urlObj = new URL(req.url || '/', 'http://localhost');
+  const op = urlObj.searchParams.get('op') || req.query?.op || '';
+
+  if (op === 'track' || req.method === 'GET') {
+    if (req.method !== 'GET' && req.method !== 'POST') {
+      return res.status(405).json({ error: 'Method Not Allowed' });
+    }
+    try {
+      const result = await handleTrackOrder(req, process.env);
+      return res.status(result.status).json(result.data);
+    } catch (err) {
+      return res.status(500).json({ error: err?.message || 'Unable to track order.' });
+    }
+  }
+
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method Not Allowed' });
   }
 
   try {
-    const order = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {};
-    const email = String(order.customer_email || '').trim();
-    const orderNumber = String(order.order_number || '').trim();
-
-    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      return res.status(400).json({ ok: false, error: 'Valid customer_email is required.' });
-    }
-    if (!orderNumber) {
-      return res.status(400).json({ ok: false, error: 'order_number is required.' });
-    }
-
-    const result = await sendTransactionalEmail({
-      to: email,
-      subject: `KOVA Studio Order Confirmed · ${orderNumber}`,
-      html: buildOrderEmailHtml(order, process.env),
-      text: `Thank you for ordering from KOVA Studio. Order ${orderNumber} (Total INR ${Number(order.total_amount || 0).toLocaleString('en-IN')}) has been confirmed.`,
-    });
-
-    return res.status(200).json({
-      ok: result.ok,
-      provider: result.provider,
-      messageId: result.messageId || null,
-      error: result.error || null,
-    });
+    const result = await handleSendOrderConfirmation(req, process.env);
+    return res.status(result.status).json(result.data);
   } catch (err) {
     return res.status(500).json({
       ok: false,

@@ -1026,6 +1026,12 @@ export function CheckoutPage() {
                 <FileText className="w-4 h-4" /> View / Print GST Invoice
               </button>
               <Link
+                to={`/track-order?order=${encodeURIComponent(completedOrder.order_number)}`}
+                className="inline-flex items-center gap-2 px-5 py-3 border border-[#111111] text-xs font-mono uppercase tracking-[0.14em] hover:bg-[#111111] hover:text-white transition-colors"
+              >
+                <Truck className="w-4 h-4" /> Track Order
+              </Link>
+              <Link
                 to="/account"
                 className="inline-flex items-center gap-2 px-5 py-3 border border-[#E5E5E0] text-xs font-mono uppercase tracking-[0.14em] hover:border-[#111111]"
               >

@@ -14,6 +14,7 @@ import {
   reconcileRazorpayPayment,
   refundRazorpayPayment,
 } from './api/_payment-handlers.js';
+import { handleTrackOrder, handleSendOrderConfirmation } from './api/_track-order.js';
 
 function readRawText(req) {
   return new Promise((resolve, reject) => {
@@ -110,6 +111,18 @@ function attachPaymentMiddleware(middlewares, env) {
       if (urlObj.pathname === '/api/razorpay/refund' && req.method === 'POST') {
         const body = await readJsonBody(req);
         const result = await refundRazorpayPayment(body, env, req);
+        return sendJson(result.status, result.data);
+      }
+
+      if (urlObj.pathname === '/api/orders/track' && (req.method === 'GET' || req.method === 'POST')) {
+        const body = req.method === 'POST' ? await readJsonBody(req) : {};
+        const result = await handleTrackOrder({ ...req, url: req.url, body }, env);
+        return sendJson(result.status, result.data);
+      }
+
+      if (urlObj.pathname === '/api/orders/send-confirmation' && req.method === 'POST') {
+        const body = await readJsonBody(req);
+        const result = await handleSendOrderConfirmation({ ...req, body }, env);
         return sendJson(result.status, result.data);
       }
 

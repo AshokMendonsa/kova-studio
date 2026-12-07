@@ -2,7 +2,7 @@ import React, { Suspense, lazy, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { StorefrontLayout } from './components/StorefrontLayout';
 import { ProtectedRoute } from './components/ProtectedRoute';
-import { PageLoader, TopProgressBar } from './components/PageLoader';
+import { PageLoader, TopProgressBar, InitialSplashCurtain } from './components/PageLoader';
 import { useAuthStore } from './stores/authStore';
 import { useStoreData } from './stores/storeData';
 
@@ -11,6 +11,7 @@ const ShopPage = lazy(() => import('./pages/storefront/ShopPage'));
 const ProductDetailPage = lazy(() => import('./pages/storefront/ProductDetailPage'));
 const CheckoutPage = lazy(() => import('./pages/storefront/CheckoutPage'));
 const AccountPage = lazy(() => import('./pages/storefront/AccountPage'));
+const TrackOrderPage = lazy(() => import('./pages/storefront/TrackOrderPage'));
 
 const AdminLayout = lazy(() => import('./pages/admin/AdminLayout'));
 const AdminOverview = lazy(() => import('./pages/admin/AdminOverview'));
@@ -49,6 +50,7 @@ export function App() {
 
   return (
     <BrowserRouter>
+      <InitialSplashCurtain />
       <TopProgressBar />
       <Suspense fallback={<PageLoader />}>
         <Routes>
@@ -59,6 +61,8 @@ export function App() {
             <Route path="/product/:slug" element={<ProductDetailPage />} />
             <Route path="/checkout" element={<CheckoutPage />} />
             <Route path="/account" element={<AccountPage />} />
+            <Route path="/track-order" element={<TrackOrderPage />} />
+            <Route path="/track-order/:orderNumber" element={<TrackOrderPage />} />
           </Route>
 
           {/* Admin Panel (Admin role only) */}

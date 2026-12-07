@@ -1,6 +1,10 @@
 {
   "rewrites": [
     {
+      "source": "/api/orders/track",
+      "destination": "/api/orders/send-confirmation?op=track"
+    },
+    {
       "source": "/api/razorpay/transactions",
       "destination": "/api/razorpay/admin?op=transactions"
     },

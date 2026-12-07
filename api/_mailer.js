@@ -89,8 +89,10 @@ export async function sendTransactionalEmail(
 }
 
 export function buildOrderEmailHtml(order, env = process.env) {
-  const accountUrl = buildServerAppUrl('/account', env);
-  const accountLabel = accountUrl.replace(/^https?:\/\//i, '');
+  const trackUrl = order?.order_number
+    ? buildServerAppUrl(`/track-order?order=${encodeURIComponent(order.order_number)}`, env)
+    : buildServerAppUrl('/track-order', env);
+  const trackLabel = trackUrl.replace(/^https?:\/\//i, '');
   const items = Array.isArray(order?.items) ? order.items : [];
   const addr = order?.shipping_address || {};
   const isPaid = String(order?.payment_status || '').toLowerCase() === 'paid';
@@ -233,7 +235,7 @@ export function buildOrderEmailHtml(order, env = process.env) {
 
         <tr>
           <td style="padding:16px 28px;border-top:1px solid #E5E5E0;font-size:11px;color:#6B6B6B;text-align:center;">
-            Track your order anytime at <a href="${escapeHtml(accountUrl)}" style="color:#111111;">${escapeHtml(accountLabel)}</a>
+            Track your order anytime at <a href="${escapeHtml(trackUrl)}" style="color:#111111;">${escapeHtml(trackLabel)}</a>
           </td>
         </tr>
       </table>
