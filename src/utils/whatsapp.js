@@ -1,5 +1,5 @@
-import { buildAppUrl } from './appUrl';
-import { formatINR } from './commerce';
+import { buildAppUrl } from './appUrl.js';
+import { formatINR } from './commerce.js';
 
 export function normalizeWhatsAppPhone(rawPhone = '') {
   const digits = String(rawPhone || '').replace(/\D/g, '');

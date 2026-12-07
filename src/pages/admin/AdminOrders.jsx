@@ -164,7 +164,8 @@ export function AdminOrders() {
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#111111] text-white text-xs font-mono uppercase tracking-[0.12em] cursor-pointer"
               >
               <FileText className="w-3.5 h-3.5" /> GST Invoice
-            </button>
+              </button>
+            </div>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
             <div className="space-y-2">
