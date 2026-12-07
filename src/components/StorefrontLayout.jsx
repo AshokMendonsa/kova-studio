@@ -50,7 +50,9 @@ export function StorefrontLayout() {
             aria-label="Back to top"
             title="Back to top"
             className={`fixed right-4 z-30 p-2.5 bg-white border border-[#E5E5E0] hover:border-[#111111] text-[#111111] shadow-sm cursor-pointer transition-colors ${
-              pathname.startsWith('/product/') ? 'bottom-20 md:bottom-4' : 'bottom-4'
+              pathname.startsWith('/product/') || pathname === '/checkout'
+                ? 'bottom-20 md:bottom-6'
+                : 'bottom-4'
             }`}
           >
             <ArrowUp className="w-4 h-4" />

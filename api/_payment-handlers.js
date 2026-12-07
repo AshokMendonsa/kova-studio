@@ -183,7 +183,11 @@ export async function verifyStripeCheckoutSession(sessionId, env = process.env) 
       amount_total: json.amount_total,
       currency: json.currency,
       customer_email: json.customer_details?.email || json.customer_email,
+      customer_name: json.customer_details?.name || json.metadata?.customer_name || '',
       order_number: json.client_reference_id || json.metadata?.order_number,
+      invoice_number: json.metadata?.invoice_number || '',
+      payment_channel: json.metadata?.payment_channel || '',
+      metadata: json.metadata || {},
     },
   };
 }
@@ -319,6 +323,12 @@ export async function verifyStripePaymentIntent(paymentIntentId, env = process.e
       currency: json.currency,
       payment_method_types: json.payment_method_types || [],
       order_number: json.metadata?.order_number || '',
+      invoice_number: json.metadata?.invoice_number || '',
+      customer_name: json.metadata?.customer_name || json.shipping?.name || '',
+      customer_email: json.receipt_email || '',
+      payment_channel: json.metadata?.payment_channel || '',
+      shipping: json.shipping || null,
+      metadata: json.metadata || {},
       error:
         json.status === 'succeeded'
           ? undefined

@@ -105,9 +105,11 @@ export function PaymentFailedCard({
             <h2 className="text-base font-semibold text-[#111111]">
               Payment could not be authorized — no charge was finalized
             </h2>
-            <p className="text-xs text-[#6B6B6B] leading-relaxed">
+            <p className="text-xs text-[#6B6B6B] leading-relaxed break-words">
               {failure.reason}
-              {failure.reference ? ` (Ref: ${failure.reference})` : ''}
+              {failure.reference && !String(failure.reason || '').includes(failure.reference)
+                ? ` (Ref: ${failure.reference})`
+                : ''}
             </p>
           </div>
         </div>

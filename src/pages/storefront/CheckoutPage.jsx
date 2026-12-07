@@ -27,14 +27,12 @@ import {
 } from '../../utils/commerce';
 import { buildAppUrl, getAppUrl } from '../../utils/appUrl';
 import { getSupabaseAccessToken } from '../../lib/supabaseSync';
+import { saveStripeDraft, loadStripeDraft, clearStripeDraft } from '../../utils/stripeDraft';
 import { SafeImage } from '../../components/SafeImage';
 import { GstInvoiceModal } from '../../components/GstInvoiceModal';
 import { PaymentTerminalModal } from '../../components/PaymentTerminalModal';
 import { StripePaymentModal } from '../../components/StripePaymentModal';
 import { PaymentFailedCard } from '../../components/PaymentFailedCard';
-
-const PENDING_STRIPE_KEY = 'kova_pending_stripe_order';
-const PENDING_STRIPE_INTENT_KEY = 'kova_pending_stripe_intent';
 
 function loadRazorpayScript() {
   return new Promise((resolve) => {
@@ -301,6 +299,79 @@ export function CheckoutPage() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  // Prevent browser bfcache back-navigation from leaving button stuck in "Connecting to Gateway..."
+  useEffect(() => {
+    const onPageShow = (e) => {
+      if (e.persisted) setProcessing(false);
+    };
+    window.addEventListener('pageshow', onPageShow);
+    return () => window.removeEventListener('pageshow', onPageShow);
+  }, []);
+
+  const buildRecoveredStripeDraft = (data, refId) => {
+    const fallbackItems = useCartStore.getState().items || [];
+    const amountMajor = Number(data?.amount || data?.amount_total || 0) / 100 || totals.totalAmount;
+    const customerState = data?.shipping?.address?.state || form.state || storeSettings.store_state || 'Karnataka';
+    const fallbackTotals = calculateOrderTotals({
+      items: fallbackItems,
+      coupon: activeCoupon,
+      customerState,
+      zone: form.zone || 'Metro',
+      shippingSpeed,
+      storeSettings,
+    });
+    const ids = generateOrderIdentifiers(orders.length, storeSettings);
+    const meta = data?.metadata || {};
+    const channelHint = String(data?.payment_channel || meta.payment_channel || '').toLowerCase();
+    const methodTypes = Array.isArray(data?.payment_method_types) ? data.payment_method_types : [];
+    const isUpi = channelHint === 'upi' || (methodTypes.length === 1 && methodTypes[0] === 'upi');
+    return {
+      order_number: data?.order_number || meta.order_number || ids.orderNumber,
+      invoice_number: data?.invoice_number || meta.invoice_number || ids.invoiceNumber,
+      user_id: user?.id || null,
+      customer_name:
+        data?.customer_name ||
+        meta.customer_name ||
+        form.customer_name?.trim() ||
+        user?.full_name ||
+        'Customer',
+      customer_email:
+        data?.customer_email || form.customer_email?.trim() || user?.email || 'guest@kova.studio',
+      customer_phone:
+        data?.shipping?.phone || form.customer_phone?.trim() || user?.phone || '',
+      shipping_address: {
+        line1: data?.shipping?.address?.line1 || form.line1?.trim() || '',
+        city: data?.shipping?.address?.city || form.city?.trim() || '',
+        state: customerState,
+        pincode: data?.shipping?.address?.postal_code || form.pincode?.trim() || '',
+        zone: form.zone || 'Metro',
+      },
+      status: 'Confirmed',
+      payment_method: isUpi ? 'upi' : 'stripe',
+      payment_status: 'paid',
+      payment_reference: data?.payment_intent || refId,
+      currency: storeSettings.currency_code || 'INR',
+      seller_snapshot: buildSellerSnapshot(storeSettings),
+      tax_inclusive: fallbackTotals.taxInclusive,
+      shipping_gst_amount: fallbackTotals.shippingGstAmount,
+      coupon_code:
+        meta.coupon_code && meta.coupon_code !== 'NONE'
+          ? meta.coupon_code
+          : fallbackTotals.couponEval.valid
+          ? activeCoupon?.code || null
+          : null,
+      discount_amount: fallbackTotals.discountAmount,
+      subtotal: fallbackItems.length ? fallbackTotals.subtotal : amountMajor,
+      tax_type: fallbackTotals.taxType,
+      cgst_amount: fallbackTotals.cgstAmount,
+      sgst_amount: fallbackTotals.sgstAmount,
+      igst_amount: fallbackTotals.igstAmount,
+      shipping_fee: fallbackTotals.shippingFee,
+      total_amount: amountMajor || fallbackTotals.totalAmount,
+      items: fallbackTotals.enrichedItems,
+    };
+  };
+
   // Handle Stripe Checkout Session & PaymentIntent redirect verification
   useEffect(() => {
     const sessionId = searchParams.get('stripe_session_id');
@@ -342,11 +413,8 @@ export function CheckoutPage() {
             );
           }
 
-          const rawDraft = sessionStorage.getItem(PENDING_STRIPE_INTENT_KEY);
-          const draftOrder = rawDraft ? JSON.parse(rawDraft) : null;
-          if (!draftOrder) {
-            throw new Error('Order draft session expired. Payment reference: ' + paymentIntentId);
-          }
+          const storedDraft = loadStripeDraft({ intentId: paymentIntentId });
+          const draftOrder = storedDraft || buildRecoveredStripeDraft(data, paymentIntentId);
 
           const created = createOrder({
             ...draftOrder,
@@ -358,7 +426,7 @@ export function CheckoutPage() {
               draftOrder.payment_method === 'upi' ? 'Stripe UPI' : 'Stripe Payment Element',
           });
 
-          sessionStorage.removeItem(PENDING_STRIPE_INTENT_KEY);
+          clearStripeDraft({ intentId: paymentIntentId });
           clearCart();
           setCompletedOrder(created);
           setFailedPayment(null);
@@ -395,11 +463,8 @@ export function CheckoutPage() {
           );
         }
 
-        const rawDraft = sessionStorage.getItem(PENDING_STRIPE_KEY);
-        const draftOrder = rawDraft ? JSON.parse(rawDraft) : null;
-        if (!draftOrder) {
-          throw new Error('Order draft session expired. Payment reference: ' + sessionId);
-        }
+        const storedDraft = loadStripeDraft({ sessionId });
+        const draftOrder = storedDraft || buildRecoveredStripeDraft(data, sessionId);
 
         const created = createOrder({
           ...draftOrder,
@@ -411,7 +476,7 @@ export function CheckoutPage() {
             draftOrder.payment_method === 'upi' ? 'Stripe UPI' : 'Stripe Checkout',
         });
 
-        sessionStorage.removeItem(PENDING_STRIPE_KEY);
+        clearStripeDraft({ sessionId });
         clearCart();
         setCompletedOrder(created);
         setFailedPayment(null);
@@ -535,7 +600,7 @@ export function CheckoutPage() {
       throw new Error(data.error || 'Could not initiate Stripe Checkout session.');
     }
 
-    sessionStorage.setItem(PENDING_STRIPE_KEY, JSON.stringify(draftOrder));
+    saveStripeDraft(draftOrder, { sessionId: data.sessionId || '' });
     window.location.href = data.url;
   };
 
@@ -572,6 +637,7 @@ export function CheckoutPage() {
       throw new Error(data.error || 'Could not initiate embedded Stripe payment.');
     }
 
+    saveStripeDraft(draftOrder, { intentId: data.paymentIntentId || '' });
     setProcessing(false);
     setStripeModalState({
       open: true,
@@ -1092,14 +1158,21 @@ export function CheckoutPage() {
       ? `Complete COD Order — ${formatINR(totals.totalAmount)}`
       : `Proceed to Pay — ${formatINR(totals.totalAmount)}`;
 
+  const shortCtaLabel =
+    processing
+      ? 'Connecting...'
+      : paymentMethod === 'cod'
+      ? `Complete COD · ${formatINR(totals.totalAmount)}`
+      : `Pay · ${formatINR(totals.totalAmount)}`;
+
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14">
-      <div className="border-b border-[#E5E5E0] pb-6 mb-8 flex items-end justify-between">
+    <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 py-6 sm:py-12 pb-24 lg:pb-14">
+      <div className="border-b border-[#E5E5E0] pb-4 sm:pb-6 mb-6 sm:mb-8 flex items-end justify-between">
         <div>
-          <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#6B6B6B] mb-1">
+          <p className="font-mono text-[10px] sm:text-[11px] uppercase tracking-[0.16em] text-[#6B6B6B] mb-1">
             Encrypted Checkout · GST &amp; Multi-Mode Gateways
           </p>
-          <h1 className="text-3xl font-semibold">Shipping &amp; Settlement</h1>
+          <h1 className="text-2xl sm:text-3xl font-semibold">Shipping &amp; Settlement</h1>
         </div>
         <span className="hidden sm:inline-flex items-center gap-1.5 font-mono text-[11px] text-[#6B6B6B]">
           <Lock className="w-3.5 h-3.5" /> Origin: {storeSettings.store_state}
@@ -1123,9 +1196,10 @@ export function CheckoutPage() {
       </AnimatePresence>
 
       <form
+        id="kova-checkout-form"
         onSubmit={handlePlaceOrder}
         noValidate
-        className="grid grid-cols-1 lg:grid-cols-12 gap-8"
+        className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8"
       >
         {/* Left Column: Shipping & Payment */}
         <div className="lg:col-span-7 space-y-6 text-xs">
@@ -1357,7 +1431,7 @@ export function CheckoutPage() {
                 return (
                   <label
                     key={method.id}
-                    className={`flex items-start justify-between gap-3 p-4 border cursor-pointer transition-colors ${
+                    className={`flex flex-col sm:flex-row sm:items-start justify-between gap-2 sm:gap-3 p-3.5 sm:p-4 border cursor-pointer transition-colors ${
                       active
                         ? 'border-[#111111] bg-[#F9F8F6]'
                         : 'border-[#E5E5E0] hover:border-[#111111]'
@@ -1469,7 +1543,7 @@ export function CheckoutPage() {
 
         {/* Right Column: Summary & GST Breakdown */}
         <div className="lg:col-span-5">
-          <div className="lg:sticky lg:top-24 bg-white border border-[#E5E5E0] p-6 space-y-5 text-xs">
+          <div className="lg:sticky lg:top-24 bg-white border border-[#E5E5E0] p-4 sm:p-6 space-y-5 text-xs">
             <h2 className="text-base font-semibold">Order Summary</h2>
 
             <div className="divide-y divide-[#E5E5E0] max-h-64 overflow-y-auto">
@@ -1502,7 +1576,7 @@ export function CheckoutPage() {
                     type="text"
                     value={couponInput}
                     onChange={(e) => setCouponInput(e.target.value)}
-                    placeholder="Coupon (e.g. KOVA10, STUDIO500)"
+                    placeholder="Coupon (e.g. KOVA10)"
                     className="w-full pl-8 pr-3 py-2 font-mono uppercase border border-[#E5E5E0] focus:outline-none focus:border-[#111111]"
                   />
                 </div>
@@ -1596,6 +1670,26 @@ export function CheckoutPage() {
           </div>
         </div>
       </form>
+
+      {/* Mobile Sticky Checkout Action Bar */}
+      <div className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-t border-[#E5E5E0] px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex items-center justify-between gap-3 shadow-sm">
+        <div className="min-w-0">
+          <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#6B6B6B]">
+            Total ({items.reduce((s, i) => s + i.quantity, 0)} {items.reduce((s, i) => s + i.quantity, 0) === 1 ? 'item' : 'items'})
+          </p>
+          <p className="font-mono text-base font-semibold text-[#111111]">
+            {formatINR(totals.totalAmount)}
+          </p>
+        </div>
+        <button
+          type="submit"
+          form="kova-checkout-form"
+          disabled={processing}
+          className="px-5 py-3 bg-[#111111] text-white font-mono text-xs uppercase tracking-[0.14em] hover:bg-[#2A2A2A] disabled:opacity-60 cursor-pointer shrink-0"
+        >
+          {shortCtaLabel}
+        </button>
+      </div>
 
       <StripePaymentModal
         isOpen={stripeModalState.open}

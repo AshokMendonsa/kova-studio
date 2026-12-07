@@ -129,26 +129,42 @@ export function ShopPage() {
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14">
-      <div className="border-b border-[#E5E5E0] pb-8 mb-8">
-        <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#6B6B6B] mb-2">
-          KOVA Catalog · {filteredProducts.length}{' '}
-          {filteredProducts.length === 1 ? 'Object' : 'Objects'}
-        </p>
-        <h1 className="text-3xl sm:text-4xl font-semibold">
-          {activeCategory === 'all'
-            ? 'All Objects'
-            : categories.find((c) => c.slug === activeCategory)?.name || 'Collection'}
-        </h1>
+    <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 py-6 sm:py-12">
+      <div className="border-b border-[#E5E5E0] pb-4 sm:pb-7 mb-5 sm:mb-8 flex items-end justify-between gap-4">
+        <div>
+          <p className="font-mono text-[10px] sm:text-[11px] uppercase tracking-[0.16em] text-[#6B6B6B] mb-1">
+            KOVA Catalog · {filteredProducts.length}{' '}
+            {filteredProducts.length === 1 ? 'Object' : 'Objects'}
+          </p>
+          <h1 className="text-2xl sm:text-4xl font-semibold">
+            {activeCategory === 'all'
+              ? 'All Objects'
+              : categories.find((c) => c.slug === activeCategory)?.name || 'Collection'}
+          </h1>
+        </div>
+        {(activeCategory !== 'all' || activeColor !== 'all' || searchQuery || savedOnly) && (
+          <button
+            type="button"
+            onClick={() => {
+              setSearchQuery('');
+              setSavedOnly(false);
+              setSearchParams({ color: 'all' });
+              setPage(1);
+            }}
+            className="px-2.5 py-1.5 border border-[#E5E5E0] bg-white hover:border-[#111111] font-mono text-[10px] uppercase tracking-[0.1em] text-[#6B6B6B] hover:text-[#111111] cursor-pointer shrink-0"
+          >
+            Reset
+          </button>
+        )}
       </div>
 
       {/* Filter Pills + Search + Sort */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-6 sm:mb-8">
-        <div className="flex flex-nowrap overflow-x-auto no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 sm:flex-wrap sm:overflow-visible gap-2">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4 mb-4 sm:mb-6">
+        <div className="flex flex-nowrap overflow-x-auto no-scrollbar -mx-3.5 px-3.5 sm:mx-0 sm:px-0 sm:flex-wrap sm:overflow-visible gap-1.5 sm:gap-2">
           <button
             type="button"
             onClick={() => handleCategoryChange('all')}
-            className={`px-3.5 py-2 text-xs font-mono uppercase tracking-[0.12em] border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+            className={`px-3 sm:px-3.5 py-1.5 sm:py-2 text-[11px] sm:text-xs font-mono uppercase tracking-[0.1em] sm:tracking-[0.12em] border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               activeCategory === 'all'
                 ? 'bg-[#111111] text-white border-[#111111]'
                 : 'bg-white border-[#E5E5E0] text-[#6B6B6B] hover:border-[#111111]'
@@ -161,7 +177,7 @@ export function ShopPage() {
               key={cat.slug}
               type="button"
               onClick={() => handleCategoryChange(cat.slug)}
-              className={`px-3.5 py-2 text-xs font-mono uppercase tracking-[0.12em] border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`px-3 sm:px-3.5 py-1.5 sm:py-2 text-[11px] sm:text-xs font-mono uppercase tracking-[0.1em] sm:tracking-[0.12em] border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 activeCategory === cat.slug
                   ? 'bg-[#111111] text-white border-[#111111]'
                   : 'bg-white border-[#E5E5E0] text-[#6B6B6B] hover:border-[#111111]'
@@ -172,7 +188,7 @@ export function ShopPage() {
           ))}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 w-full lg:w-auto">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-2.5 w-full lg:w-auto">
           <div className="relative flex-1 min-w-[160px] sm:flex-none">
             <Search className="w-3.5 h-3.5 text-[#6B6B6B] absolute left-3 top-1/2 -translate-y-1/2" />
             <input
@@ -187,63 +203,65 @@ export function ShopPage() {
             />
           </div>
 
-          <div className="flex items-center gap-2">
-            <SlidersHorizontal className="w-3.5 h-3.5 text-[#6B6B6B]" />
-            <select
-              value={sortBy}
-              onChange={(e) => {
-                setSortBy(e.target.value);
+          <div className="flex items-center gap-2 flex-nowrap">
+            <div className="flex items-center gap-1.5 flex-1 sm:flex-none min-w-0">
+              <SlidersHorizontal className="w-3.5 h-3.5 text-[#6B6B6B] shrink-0" />
+              <select
+                value={sortBy}
+                onChange={(e) => {
+                  setSortBy(e.target.value);
+                  setPage(1);
+                }}
+                aria-label="Sort products"
+                className="w-full sm:w-auto px-2.5 sm:px-3.5 py-2 bg-white border border-[#E5E5E0] font-mono text-xs focus:outline-none focus:border-[#111111]"
+              >
+                <option value="featured">Sort: Featured</option>
+                <option value="price-asc">Price: Low–High</option>
+                <option value="price-desc">Price: High–Low</option>
+              </select>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setSavedOnly((v) => !v);
                 setPage(1);
               }}
-              aria-label="Sort products"
-              className="px-3.5 py-2 bg-white border border-[#E5E5E0] font-mono text-xs focus:outline-none focus:border-[#111111]"
+              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 border font-mono text-[11px] uppercase tracking-[0.08em] cursor-pointer transition-colors shrink-0 ${
+                savedOnly
+                  ? 'bg-[#111111] text-white border-[#111111]'
+                  : 'bg-white border-[#E5E5E0] text-[#6B6B6B] hover:border-[#111111]'
+              }`}
             >
-              <option value="featured">Sort: Featured</option>
-              <option value="price-asc">Price: Low–High</option>
-              <option value="price-desc">Price: High–Low</option>
-            </select>
+              <Heart className={`w-3.5 h-3.5 ${savedOnly ? 'fill-current' : ''}`} />
+              <span>Saved ({savedIds.length})</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                updatePrefs({
+                  gridDensity: prefs.gridDensity === 'compact' ? 'comfortable' : 'compact',
+                })
+              }
+              title={
+                prefs.gridDensity === 'compact' ? 'Switch to standard grid' : 'Switch to compact grid'
+              }
+              aria-label="Toggle grid density"
+              className="p-2 bg-white border border-[#E5E5E0] hover:border-[#111111] text-[#111111] cursor-pointer shrink-0"
+            >
+              {prefs.gridDensity === 'compact' ? (
+                <LayoutGrid className="w-4 h-4" />
+              ) : (
+                <Grid3x3 className="w-4 h-4" />
+              )}
+            </button>
           </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              setSavedOnly((v) => !v);
-              setPage(1);
-            }}
-            className={`inline-flex items-center gap-1.5 px-3 py-2 border font-mono text-[11px] uppercase tracking-[0.1em] cursor-pointer transition-colors ${
-              savedOnly
-                ? 'bg-[#111111] text-white border-[#111111]'
-                : 'bg-white border-[#E5E5E0] text-[#6B6B6B] hover:border-[#111111]'
-            }`}
-          >
-            <Heart className={`w-3.5 h-3.5 ${savedOnly ? 'fill-current' : ''}`} />
-            <span>Saved ({savedIds.length})</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() =>
-              updatePrefs({
-                gridDensity: prefs.gridDensity === 'compact' ? 'comfortable' : 'compact',
-              })
-            }
-            title={
-              prefs.gridDensity === 'compact' ? 'Switch to 4-column grid' : 'Switch to compact grid'
-            }
-            aria-label="Toggle grid density"
-            className="p-2 bg-white border border-[#E5E5E0] hover:border-[#111111] text-[#111111] cursor-pointer"
-          >
-            {prefs.gridDensity === 'compact' ? (
-              <LayoutGrid className="w-4 h-4" />
-            ) : (
-              <Grid3x3 className="w-4 h-4" />
-            )}
-          </button>
         </div>
       </div>
 
       {/* Finish / Color Category Filter */}
-      <div className="flex flex-nowrap overflow-x-auto no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 sm:flex-wrap sm:overflow-visible items-center gap-2 mb-6 sm:mb-8 pb-4 sm:pb-5 border-b border-[#E5E5E0]">
+      <div className="flex flex-nowrap overflow-x-auto no-scrollbar -mx-3.5 px-3.5 sm:mx-0 sm:px-0 sm:flex-wrap sm:overflow-visible items-center gap-1.5 sm:gap-2 mb-5 sm:mb-8 pb-3 sm:pb-5 border-b border-[#E5E5E0]">
         <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#6B6B6B] mr-1 shrink-0">
           Finish:
         </span>
@@ -299,10 +317,10 @@ export function ShopPage() {
       ) : (
         <>
           <div
-            className={`grid gap-4 sm:gap-5 ${
+            className={`grid gap-3 sm:gap-5 ${
               prefs.gridDensity === 'compact'
                 ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-5'
-                : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4'
+                : 'grid-cols-2 lg:grid-cols-4'
             }`}
           >
             {paginatedProducts.map((product) => (

@@ -159,8 +159,8 @@ export function ProductDetailPage() {
   ];
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 pb-28 md:pb-16">
-      <div className="mb-6">
+    <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 py-6 sm:py-12 pb-28 md:pb-16">
+      <div className="mb-4 sm:mb-6">
         <Link
           to="/shop"
           className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.14em] text-[#6B6B6B] hover:text-[#111111]"
@@ -426,7 +426,7 @@ export function ProductDetailPage() {
               View Catalog →
             </Link>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
             {recentProducts.map((rp) => (
               <ProductCard key={rp.id} product={rp} />
             ))}

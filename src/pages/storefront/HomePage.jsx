@@ -13,7 +13,7 @@ const BENTO_CATEGORIES = [
     subtitle: 'Architectural desk systems & acoustic wool',
     image:
       'https://images.unsplash.com/photo-1498050108023-c5249f4df085?auto=format&fit=crop&w=1200&q=80',
-    span: 'md:col-span-2 md:row-span-2',
+    span: 'col-span-2 md:col-span-2 md:row-span-2',
   },
   {
     title: 'Tech & Power',
@@ -62,49 +62,55 @@ export function HomePage() {
   return (
     <div>
       {announcement?.is_active && announcement?.title && (
-        <div className="bg-[#111111] text-white text-[11px] font-mono tracking-[0.08em] py-2 px-4 text-center">
-          <Link to={announcement.cta_link || '/shop'} className="hover:underline">
-            {announcement.title}
+        <div className="bg-[#111111] text-white text-[11px] font-mono tracking-[0.06em] py-2 px-3 sm:px-4 text-center leading-snug">
+          <Link to={announcement.cta_link || '/shop'} className="hover:underline inline-block">
+            {announcement.title.split('·').map((part, idx, arr) => (
+              <span key={idx} className="inline-block">
+                {part.trim()}
+                {idx < arr.length - 1 ? <span className="hidden sm:inline mx-2 opacity-60">·</span> : null}
+                {idx < arr.length - 1 ? <span className="sm:hidden mx-1.5 opacity-60">|</span> : null}
+              </span>
+            ))}
           </Link>
         </div>
       )}
 
       {/* Single High-Impact Hero (No auto-playing carousels) */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-12 sm:pt-12 sm:pb-20">
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-10 sm:pt-10 sm:pb-16 lg:pb-20">
         <div className="grid grid-cols-1 lg:grid-cols-12 border border-[#E5E5E0] bg-white">
-          <div className="lg:col-span-6 p-6 sm:p-12 lg:p-14 flex flex-col justify-between">
+          <div className="lg:col-span-6 p-5 sm:p-10 lg:p-14 flex flex-col justify-between">
             <div>
-              <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-[#6B6B6B] mb-4 sm:mb-5">
+              <p className="font-mono text-[10px] sm:text-[11px] uppercase tracking-[0.16em] text-[#6B6B6B] mb-3 sm:mb-5">
                 {hero.eyebrow || 'Collection 04 · Objects for Deep Focus'}
               </p>
-              <h1 className="text-3xl sm:text-5xl lg:text-[54px] font-semibold leading-[1.03] tracking-[-0.03em] text-[#111111]">
+              <h1 className="text-[28px] sm:text-5xl lg:text-[54px] font-semibold leading-[1.05] tracking-[-0.03em] text-[#111111]">
                 {hero.title || 'Precision tools for the modern ritual.'}
               </h1>
-              <p className="mt-6 text-sm sm:text-base text-[#6B6B6B] leading-relaxed max-w-md">
+              <p className="mt-4 sm:mt-6 text-sm sm:text-base text-[#6B6B6B] leading-relaxed max-w-md">
                 {hero.subtitle ||
                   'Machined aluminum power, acoustic Merino wool, and weatherproof everyday carry—built without ornament or excess.'}
               </p>
             </div>
 
-            <div className="mt-10 flex flex-wrap items-center gap-3">
+            <div className="mt-6 sm:mt-10 flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-3">
               <motion.div whileTap={{ scale: 0.98 }}>
                 <Link
                   to={hero.cta_link || '/shop'}
-                  className="inline-flex items-center gap-2.5 px-6 py-3.5 bg-[#111111] text-white text-xs uppercase tracking-[0.16em] hover:bg-[#2A2A2A] transition-colors"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-6 py-3.5 bg-[#111111] text-white text-xs uppercase tracking-[0.16em] hover:bg-[#2A2A2A] transition-colors"
                 >
                   {hero.cta_label || 'Explore Catalog'} <ArrowRight className="w-4 h-4" />
                 </Link>
               </motion.div>
               <Link
                 to={hero.secondary_link || '/shop?category=workspace'}
-                className="inline-flex items-center gap-2 px-5 py-3.5 border border-[#E5E5E0] text-xs uppercase tracking-[0.14em] hover:border-[#111111] transition-colors"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3.5 border border-[#E5E5E0] text-xs uppercase tracking-[0.14em] hover:border-[#111111] transition-colors"
               >
                 {hero.secondary_label || 'Workspace System'}
               </Link>
             </div>
           </div>
 
-          <div className="lg:col-span-6 relative min-h-[260px] sm:min-h-[340px] lg:min-h-[540px] border-t lg:border-t-0 lg:border-l border-[#E5E5E0] overflow-hidden bg-[#EFECE6]">
+          <div className="lg:col-span-6 relative min-h-[220px] sm:min-h-[340px] lg:min-h-[520px] border-t lg:border-t-0 lg:border-l border-[#E5E5E0] overflow-hidden bg-[#EFECE6]">
             <SafeImage
               src={
                 hero.image_url ||
@@ -144,7 +150,7 @@ export function HomePage() {
           </Link>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 auto-rows-[200px] sm:auto-rows-[240px]">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4 auto-rows-[160px] sm:auto-rows-[220px] md:auto-rows-[240px]">
           {BENTO_CATEGORIES.map((tile) => {
             const count = products.filter((p) => p.category_slug === tile.slug).length;
             return (
@@ -189,7 +195,7 @@ export function HomePage() {
           </Link>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
           {displayGrid.map((product) => (
             <ProductCard key={product.id} product={product} />
           ))}

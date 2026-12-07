@@ -245,13 +245,13 @@ export function AccountPage() {
   const msDisabled = Boolean(oauthProviders?.checked && oauthProviders.external?.azure === false);
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 space-y-10">
-      <div className="border-b border-[#E5E5E0] pb-6 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+    <div className="max-w-6xl mx-auto px-3.5 sm:px-6 lg:px-8 py-6 sm:py-12 space-y-6 sm:space-y-10">
+      <div className="border-b border-[#E5E5E0] pb-5 sm:pb-6 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#6B6B6B] mb-1">
+          <p className="font-mono text-[10px] sm:text-[11px] uppercase tracking-[0.16em] text-[#6B6B6B] mb-1">
             Client Portal
           </p>
-          <h1 className="text-3xl font-semibold">Account, Orders &amp; Settings</h1>
+          <h1 className="text-2xl sm:text-3xl font-semibold">Account, Orders &amp; Settings</h1>
         </div>
         {user && (
           <button
@@ -298,7 +298,7 @@ export function AccountPage() {
       )}
 
       {!user ? (
-        <div className="max-w-md mx-auto bg-white border border-[#E5E5E0] p-8 space-y-6">
+        <div className="max-w-md mx-auto bg-white border border-[#E5E5E0] p-5 sm:p-8 space-y-6">
           <div className="flex border-b border-[#E5E5E0]">
             <button
               type="button"
@@ -598,7 +598,7 @@ export function AccountPage() {
 
           {/* Account Tab Switcher */}
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E5E5E0] pb-4">
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-nowrap overflow-x-auto no-scrollbar -mx-3.5 px-3.5 sm:mx-0 sm:px-0 sm:flex-wrap gap-2 w-full sm:w-auto">
               {[
                 { id: 'orders', label: `Orders (${myOrders.length})`, icon: Package },
                 { id: 'saved', label: `Saved & Recent (${savedProducts.length})`, icon: Heart },
@@ -612,13 +612,13 @@ export function AccountPage() {
                     key={t.id}
                     type="button"
                     onClick={() => setActiveTab(t.id)}
-                    className={`inline-flex items-center gap-2 px-3.5 py-2 font-mono text-[11px] uppercase tracking-[0.12em] border cursor-pointer transition-colors ${
+                    className={`inline-flex items-center gap-2 px-3.5 py-2 font-mono text-[11px] uppercase tracking-[0.12em] border cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
                       active
                         ? 'bg-[#111111] text-white border-[#111111]'
                         : 'bg-white border-[#E5E5E0] text-[#6B6B6B] hover:border-[#111111] hover:text-[#111111]'
                     }`}
                   >
-                    <Icon className="w-3.5 h-3.5" />
+                    <Icon className="w-3.5 h-3.5 shrink-0" />
                     <span>{t.label}</span>
                   </button>
                 );
@@ -850,7 +850,7 @@ export function AccountPage() {
                     </Link>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
                     {savedProducts.map((p) => (
                       <ProductCard key={p.id} product={p} />
                     ))}
@@ -859,12 +859,12 @@ export function AccountPage() {
               </div>
 
               {recentProducts.length > 0 && (
-                <div className="bg-white border border-[#E5E5E0] p-6 space-y-5">
+                <div className="bg-white border border-[#E5E5E0] p-4 sm:p-6 space-y-5">
                   <div className="flex items-center gap-2 border-b border-[#E5E5E0] pb-4">
                     <Clock className="w-4 h-4" />
                     <h2 className="text-base font-semibold">Recently Viewed</h2>
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
                     {recentProducts.slice(0, 4).map((p) => (
                       <ProductCard key={p.id} product={p} />
                     ))}

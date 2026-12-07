@@ -3,8 +3,7 @@ import { X, Lock, ShieldCheck, Loader2, AlertCircle, ExternalLink } from 'lucide
 import { KovaLogo } from './KovaLogo';
 import { formatINR } from '../utils/commerce';
 import { buildAppUrl } from '../utils/appUrl';
-
-const PENDING_STRIPE_INTENT_KEY = 'kova_pending_stripe_intent';
+import { saveStripeDraft, clearStripeDraft } from '../utils/stripeDraft';
 
 let stripeScriptPromise = null;
 function loadStripeJs() {
@@ -135,7 +134,8 @@ export function StripePaymentModal({
     setErrorMsg('');
 
     try {
-      sessionStorage.setItem(PENDING_STRIPE_INTENT_KEY, JSON.stringify(draftOrder));
+      const intentId = String(clientSecret || '').split('_secret_')[0];
+      saveStripeDraft(draftOrder, { intentId });
 
       const { error, paymentIntent } = await stripeRef.current.confirmPayment({
         elements: elementsRef.current,
@@ -153,7 +153,7 @@ export function StripePaymentModal({
       }
 
       if (paymentIntent && paymentIntent.status === 'succeeded') {
-        sessionStorage.removeItem(PENDING_STRIPE_INTENT_KEY);
+        clearStripeDraft({ intentId: paymentIntent.id || intentId });
         setSubmitting(false);
         onSuccess(paymentIntent);
         return;
@@ -177,15 +177,15 @@ export function StripePaymentModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#111111]/55 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
+      className="fixed inset-0 z-50 bg-[#111111]/55 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-xl bg-[#F9F8F6] border border-[#E5E5E0] overflow-hidden my-6"
+        className="w-full max-w-xl bg-[#F9F8F6] border border-[#E5E5E0] overflow-hidden my-0 sm:my-6 max-h-[92dvh] flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Bar */}
-        <div className="bg-[#111111] text-white px-6 py-4 flex items-center justify-between">
+        <div className="bg-[#111111] text-white px-4 sm:px-6 py-3.5 sm:py-4 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3">
             <KovaLogo variant="mark" markSize={20} className="text-white" />
             <div>
@@ -214,14 +214,14 @@ export function StripePaymentModal({
         </div>
 
         {/* Sub-bar */}
-        <div className="px-6 py-2.5 bg-white border-b border-[#E5E5E0] flex items-center justify-between text-[11px] font-mono text-[#6B6B6B]">
+        <div className="px-4 sm:px-6 py-2.5 bg-white border-b border-[#E5E5E0] flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-[#6B6B6B] shrink-0">
           <span className="inline-flex items-center gap-1.5 text-[#2D4A3E]">
-            <ShieldCheck className="w-3.5 h-3.5" /> Auto-filled from Purchase Info
+            <ShieldCheck className="w-3.5 h-3.5" /> Auto-filled from Checkout
           </span>
           <span>{draftOrder.order_number}</span>
         </div>
 
-        <form onSubmit={handleConfirm} className="p-6 space-y-4 text-xs">
+        <form onSubmit={handleConfirm} className="p-4 sm:p-6 space-y-4 text-xs overflow-y-auto flex-1">
           {/* Quick-copy Test Card & UPI Bar */}
           <div className="p-3 bg-white border border-[#E5E5E0] flex flex-wrap items-center justify-between gap-2 font-mono text-[11px]">
             <span className="text-[#6B6B6B]">

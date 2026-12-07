@@ -40,30 +40,35 @@ export function Navbar() {
 
   return (
     <>
-      <header className="sticky top-0 z-40 backdrop-blur-md bg-[#F9F8F6]/80 border-b border-[#E5E5E0]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+      <header className="sticky top-0 z-40 backdrop-blur-md bg-[#F9F8F6]/90 border-b border-[#E5E5E0]">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
           {/* Mobile menu button + Logo */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-1.5 sm:gap-3 min-w-0 shrink-0">
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
-              className="md:hidden p-1.5 text-[#111111] cursor-pointer"
+              className="md:hidden p-1.5 -ml-1 text-[#111111] cursor-pointer rounded-sm hover:bg-white transition-colors"
               aria-label="Open menu"
             >
               <Menu className="w-5 h-5" />
             </button>
-            <Link to="/" className="text-[#111111]">
-              <KovaLogo variant="full" />
+            <Link to="/" className="text-[#111111] shrink-0">
+              <span className="sm:hidden">
+                <KovaLogo variant="full" markSize={22} className="gap-1.5 [&>span]:text-[13px] [&>span]:tracking-[0.18em]" />
+              </span>
+              <span className="hidden sm:inline-flex">
+                <KovaLogo variant="full" />
+              </span>
             </Link>
           </div>
 
           {/* Center Category Links */}
-          <nav className="hidden md:flex items-center gap-8">
+          <nav className="hidden md:flex items-center gap-6 lg:gap-8">
             {NAV_LINKS.map((link) => (
               <NavLink
                 key={link.label}
                 to={link.to}
-                className="text-xs uppercase tracking-[0.14em] text-[#6B6B6B] hover:text-[#111111] transition-colors"
+                className="text-xs uppercase tracking-[0.14em] text-[#6B6B6B] hover:text-[#111111] transition-colors whitespace-nowrap"
               >
                 {link.label}
               </NavLink>
@@ -71,7 +76,7 @@ export function Navbar() {
           </nav>
 
           {/* Right Utilities */}
-          <div className="flex items-center gap-1 sm:gap-2.5">
+          <div className="flex items-center gap-0.5 sm:gap-2 shrink-0">
             {user?.role === 'admin' && (
               <Link
                 to="/admin"
@@ -93,8 +98,8 @@ export function Navbar() {
               type="button"
               onClick={() => setSearchOpen(true)}
               aria-label="Search catalog"
-              title="Search catalog"
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-[#111111] hover:bg-white border border-transparent hover:border-[#E5E5E0] transition-colors cursor-pointer rounded-sm"
+              title="Search catalog (Ctrl+K)"
+              className="inline-flex items-center gap-1.5 p-2 sm:px-3 sm:py-2 text-[#111111] hover:bg-white border border-transparent hover:border-[#E5E5E0] transition-colors cursor-pointer rounded-sm"
             >
               <Search className="w-4 h-4" />
               <span className="hidden lg:inline text-xs font-medium text-[#6B6B6B]">
@@ -110,7 +115,7 @@ export function Navbar() {
             >
               <Heart className="w-4 h-4" />
               {savedCount > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 bg-[#2D4A3E] text-white font-mono text-[9px] flex items-center justify-center rounded-full">
+                <span className="absolute top-0.5 right-0.5 min-w-[15px] h-[15px] px-1 bg-[#2D4A3E] text-white font-mono text-[9px] flex items-center justify-center rounded-full leading-none">
                   {savedCount}
                 </span>
               )}
@@ -119,24 +124,30 @@ export function Navbar() {
             <Link
               to="/account"
               aria-label="Account & Settings"
-              title={user ? 'Account & Settings' : 'Sign In / Account'}
-              className="p-2 text-[#111111] hover:bg-white border border-transparent hover:border-[#E5E5E0] transition-colors rounded-sm"
+              title={user ? `Account (${user.full_name || user.email})` : 'Sign In / Account'}
+              className="relative p-2 text-[#111111] hover:bg-white border border-transparent hover:border-[#E5E5E0] transition-colors rounded-sm"
             >
               <User className="w-4 h-4" />
+              {user && (
+                <span
+                  aria-hidden="true"
+                  className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-[#2D4A3E]"
+                />
+              )}
             </Link>
 
             <motion.button
               type="button"
               whileTap={{ scale: 0.96 }}
               onClick={openCart}
-              aria-label="Open bag"
-              className={`relative inline-flex items-center gap-2 px-3.5 py-2 border transition-all cursor-pointer rounded-sm ${
+              aria-label={`Open bag (${itemCount} items)`}
+              className={`relative inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 sm:py-2 ml-0.5 border transition-all cursor-pointer rounded-sm shrink-0 ${
                 itemCount > 0
                   ? 'bg-[#111111] text-white border-[#111111] hover:bg-[#2D4A3E] hover:border-[#2D4A3E] shadow-xs'
                   : 'bg-white text-[#111111] border-[#D5D5CE] hover:border-[#111111]'
               }`}
             >
-              <ShoppingBag className="w-4 h-4" />
+              <ShoppingBag className="w-4 h-4 shrink-0" />
               <span className="text-xs font-medium">Bag</span>
               <span
                 className={`font-mono text-[11px] px-1.5 py-0.5 rounded-full leading-none ${
