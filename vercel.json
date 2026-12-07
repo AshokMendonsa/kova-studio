@@ -1,6 +1,18 @@
 {
   "rewrites": [
     {
+      "source": "/api/razorpay/transactions",
+      "destination": "/api/razorpay/admin?op=transactions"
+    },
+    {
+      "source": "/api/razorpay/reconcile",
+      "destination": "/api/razorpay/admin?op=reconcile"
+    },
+    {
+      "source": "/api/razorpay/refund",
+      "destination": "/api/razorpay/admin?op=refund"
+    },
+    {
       "source": "/((?!api/).*)",
       "destination": "/index.html"
     }
