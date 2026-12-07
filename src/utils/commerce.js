@@ -310,9 +310,12 @@ export function calculateOrderTotals({
 export function generateOrderIdentifiers(existingCount = 0, storeSettings = {}) {
   const seq = Number(storeSettings?.next_invoice_seq || 1003 + existingCount);
   const prefix = storeSettings?.invoice_prefix || 'INV/KV/26-27/';
-  const rand = Math.floor(10 + Math.random() * 89);
+  const yr = new Date().getFullYear();
+  const stamp = `${Date.now().toString(36).slice(-3)}${Math.random()
+    .toString(36)
+    .slice(2, 4)}`.toUpperCase();
   return {
-    orderNumber: `KOVA-2026-${seq}`,
-    invoiceNumber: `${prefix}${String(existingCount + 3).padStart(3, '0')}-${rand}`,
+    orderNumber: `KOVA-${yr}-${seq}-${stamp}`,
+    invoiceNumber: `${prefix}${String(seq).padStart(4, '0')}-${stamp}`,
   };
 }

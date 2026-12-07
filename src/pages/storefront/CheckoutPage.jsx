@@ -21,6 +21,7 @@ import {
 import { useCartStore } from '../../stores/cartStore';
 import { useAuthStore } from '../../stores/authStore';
 import { useStoreData } from '../../stores/storeData';
+import { useUserPrefsStore } from '../../stores/userPrefsStore';
 import {
   INDIAN_STATES,
   buildSellerSnapshot,
@@ -30,7 +31,10 @@ import {
   validatePincodeDelivery,
 } from '../../utils/commerce';
 import { buildAppUrl, getAppUrl } from '../../utils/appUrl';
-import { getSupabaseAccessToken } from '../../lib/supabaseSync';
+import {
+  getSupabaseAccessToken,
+  allocateOrderIdentifiersFromServer,
+} from '../../lib/supabaseSync';
 import { saveStripeDraft, loadStripeDraft, clearStripeDraft } from '../../utils/stripeDraft';
 import { SafeImage } from '../../components/SafeImage';
 import { GstInvoiceModal } from '../../components/GstInvoiceModal';
@@ -68,6 +72,7 @@ export function CheckoutPage() {
   const storeSettings = useStoreData((s) => s.storeSettings);
   const createOrder = useStoreData((s) => s.createOrder);
   const upsertVerifiedOrder = useStoreData((s) => s.upsertVerifiedOrder);
+  const prefs = useUserPrefsStore((s) => s.prefs);
 
   const defaultAddr = user?.addresses?.[0];
 
@@ -557,8 +562,11 @@ export function CheckoutPage() {
     setCouponFeedback('');
   };
 
-  const buildOrderDraft = (method, sourceForm = form) => {
-    const { orderNumber, invoiceNumber } = generateOrderIdentifiers(orders.length, storeSettings);
+  const buildOrderDraft = (method, sourceForm = form, serverIds = null) => {
+    const { orderNumber, invoiceNumber } =
+      serverIds?.orderNumber && serverIds?.invoiceNumber
+        ? serverIds
+        : generateOrderIdentifiers(orders.length, storeSettings);
     return {
       order_number: orderNumber,
       invoice_number: invoiceNumber,
@@ -572,6 +580,8 @@ export function CheckoutPage() {
         state: sourceForm.state,
         pincode: sourceForm.pincode.trim(),
         zone: sourceForm.zone,
+        company_name: prefs?.companyName || '',
+        gstin: prefs?.gstin || '',
       },
       status: method === 'cod' ? 'Pending' : 'Confirmed',
       payment_method: method,
@@ -903,7 +913,8 @@ export function CheckoutPage() {
     }
 
     setProcessing(true);
-    const draftOrder = buildOrderDraft(selectedMethod, resolvedForm);
+    const serverIds = await allocateOrderIdentifiersFromServer();
+    const draftOrder = buildOrderDraft(selectedMethod, resolvedForm, serverIds);
 
     try {
       if (selectedMethod === 'stripe') {

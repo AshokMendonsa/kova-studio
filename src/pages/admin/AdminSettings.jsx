@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Check, Plus, Trash2, RotateCcw } from 'lucide-react';
 import { useStoreData } from '../../stores/storeData';
 import { INDIAN_STATES, formatINR } from '../../utils/commerce';
@@ -15,6 +15,18 @@ export function AdminSettings() {
 
   const [form, setForm] = useState(storeSettings);
   const [savedToast, setSavedToast] = useState(false);
+  const isDirtyRef = useRef(false);
+
+  useEffect(() => {
+    if (!isDirtyRef.current) {
+      setForm(storeSettings);
+    }
+  }, [storeSettings]);
+
+  const updateForm = (patchOrUpdater) => {
+    isDirtyRef.current = true;
+    setForm(patchOrUpdater);
+  };
 
   const [couponForm, setCouponForm] = useState({
     code: '',
@@ -55,6 +67,7 @@ export function AdminSettings() {
         serviceable_prefixes: parsePrefixList(form.pincode_rules?.serviceable_prefixes),
       },
     });
+    isDirtyRef.current = false;
     setSavedToast(true);
     setTimeout(() => setSavedToast(false), 2400);
   };
@@ -195,13 +208,22 @@ export function AdminSettings() {
             </div>
             <div>
               <label className="block font-mono uppercase tracking-[0.12em] text-[#6B6B6B] mb-1">
-                Currency &amp; Region
+                Currency &amp; Symbol
               </label>
-              <input
-                value={form.currency_code || 'INR'}
-                onChange={(e) => setForm({ ...form, currency_code: e.target.value.toUpperCase() })}
-                className="w-full px-3 py-2 font-mono border border-[#E5E5E0] focus:outline-none focus:border-[#111111]"
-              />
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  value={form.currency_code || 'INR'}
+                  onChange={(e) => updateForm({ ...form, currency_code: e.target.value.toUpperCase() })}
+                  placeholder="INR"
+                  className="w-full px-3 py-2 font-mono border border-[#E5E5E0] focus:outline-none focus:border-[#111111]"
+                />
+                <input
+                  value={form.currency_symbol || '₹'}
+                  onChange={(e) => updateForm({ ...form, currency_symbol: e.target.value })}
+                  placeholder="₹"
+                  className="w-full px-3 py-2 font-mono border border-[#E5E5E0] focus:outline-none focus:border-[#111111]"
+                />
+              </div>
             </div>
           </div>
 
@@ -263,10 +285,15 @@ export function AdminSettings() {
               <input
                 type="checkbox"
                 checked={Boolean(form.charge_gst_on_shipping)}
-                onChange={(e) => setForm({ ...form, charge_gst_on_shipping: e.target.checked })}
+                onChange={(e) => updateForm({ ...form, charge_gst_on_shipping: e.target.checked })}
               />
               <span>Apply GST ({form.shipping_gst_rate ?? 18}%) on shipping charges</span>
             </label>
+          </div>
+
+          <div className="p-3 bg-[#F9F8F6] border border-[#E5E5E0] font-mono text-[11px] text-[#6B6B6B] flex flex-wrap items-center justify-between gap-2">
+            <span>Supported GST Slabs: 0% Exempt · 5% · 12% · 18% · 28%</span>
+            <span>Endpoint: {buildAppUrl('/api/razorpay/create-order')}</span>
           </div>
         </section>
 

@@ -92,6 +92,28 @@ export async function fetchProfilesFromSupabase() {
   return { ok: true, data: data || [] };
 }
 
+export async function fetchAdminLedgersFromSupabase() {
+  if (!isSupabaseConfigured || !supabase) return null;
+  try {
+    const [pRes, aRes, rRes, iRes, gRes] = await Promise.all([
+      supabase.from('payments').select('*').order('created_at', { ascending: false }).limit(100),
+      supabase.from('payment_attempts').select('*').order('created_at', { ascending: false }).limit(100),
+      supabase.from('refunds').select('*').order('created_at', { ascending: false }).limit(100),
+      supabase.from('invoices').select('*').order('created_at', { ascending: false }).limit(100),
+      supabase.from('gst_rates').select('*').order('rate', { ascending: true }),
+    ]);
+    return {
+      payments: Array.isArray(pRes?.data) ? pRes.data : [],
+      attempts: Array.isArray(aRes?.data) ? aRes.data : [],
+      refunds: Array.isArray(rRes?.data) ? rRes.data : [],
+      invoices: Array.isArray(iRes?.data) ? iRes.data : [],
+      gstRates: Array.isArray(gRes?.data) ? gRes.data : [],
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function syncUserRoleAndPermissions(userId, role, permissions, metaPatch = {}) {
   if (!isSupabaseConfigured || !supabase) {
     return { ok: true, localOnly: true };
@@ -203,6 +225,25 @@ export async function getSupabaseAccessToken() {
     return data?.session?.access_token || '';
   } catch {
     return '';
+  }
+}
+
+export async function allocateOrderIdentifiersFromServer() {
+  if (!isSupabaseConfigured || !supabase) return null;
+  try {
+    const { data, error } = await supabase.rpc('next_kova_order_identifiers');
+    if (error) return null;
+    const row = Array.isArray(data) ? data[0] : data;
+    if (row?.order_number && row?.invoice_number) {
+      return {
+        orderNumber: row.order_number,
+        invoiceNumber: row.invoice_number,
+        seqNum: row.seq_num,
+      };
+    }
+    return null;
+  } catch {
+    return null;
   }
 }
 

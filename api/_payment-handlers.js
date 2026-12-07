@@ -338,7 +338,12 @@ export async function verifyStripePaymentIntent(paymentIntentId, env = process.e
   };
 }
 
-export async function listStripeTransactions(env = process.env) {
+export async function listStripeTransactions(env = process.env, req = null) {
+  const adminCheck = await requireAdminCaller(env, req);
+  if (!adminCheck.ok) {
+    return { status: adminCheck.status, data: { error: adminCheck.error } };
+  }
+
   const secretKey = env.STRIPE_SECRET_KEY?.trim();
   if (!secretKey) {
     return {
@@ -542,6 +547,7 @@ async function insertOrderSchemaSafe(sb, orderRow) {
     delete legacy.refunded_amount;
     delete legacy.paid_at;
     delete legacy.confirmed_at;
+    delete legacy.stock_deducted;
     const retry = await sbRequest(sb, 'orders', {
       method: 'POST',
       headers: { Prefer: 'return=representation' },
@@ -571,6 +577,7 @@ async function patchOrderSchemaSafe(sb, filterQuery, patch) {
     delete legacy.refunded_amount;
     delete legacy.paid_at;
     delete legacy.confirmed_at;
+    delete legacy.stock_deducted;
     const retry = await sbRequest(sb, `orders?${filterQuery}`, {
       method: 'PATCH',
       headers: { Prefer: 'return=representation' },
@@ -636,7 +643,39 @@ async function recordAttemptSafe(sb, attemptRow) {
   }
 }
 
-async function ensureInvoiceSafe(sb, order, items, storeSettings) {
+async function allocateIdentifiersServer(sb, storeSettings = {}) {
+  if (sb.url && sb.serviceKey) {
+    try {
+      const rpcRes = await sbRequest(sb, 'rpc/next_kova_order_identifiers', {
+        method: 'POST',
+        body: '{}',
+      });
+      const row = Array.isArray(rpcRes.data) ? rpcRes.data[0] : rpcRes.data;
+      if (rpcRes.ok && row?.order_number && row?.invoice_number) {
+        return {
+          orderNumber: row.order_number,
+          invoiceNumber: row.invoice_number,
+          fromRpc: true,
+        };
+      }
+    } catch {
+      // Fallback below if sequence RPC is not installed yet
+    }
+  }
+  const seq = Number(storeSettings?.next_invoice_seq || 1003);
+  const prefix = storeSettings?.invoice_prefix || 'INV/KV/26-27/';
+  const yr = new Date().getFullYear();
+  const stamp = `${Date.now().toString(36).slice(-3)}${Math.random()
+    .toString(36)
+    .slice(2, 4)}`.toUpperCase();
+  return {
+    orderNumber: `KOVA-${yr}-${seq}-${stamp}`,
+    invoiceNumber: `${prefix}${String(seq).padStart(4, '0')}-${stamp}`,
+    fromRpc: false,
+  };
+}
+
+async function ensureInvoiceSafe(sb, order, items, storeSettings, serverTotals = null) {
   if (!sb.url || !sb.serviceKey || !order?.id || !order?.invoice_number) return;
   try {
     const existing = await sbRequest(
@@ -648,10 +687,20 @@ async function ensureInvoiceSafe(sb, order, items, storeSettings) {
       Number(order.cgst_amount || 0) +
       Number(order.sgst_amount || 0) +
       Number(order.igst_amount || 0);
-    const taxableValue = Math.max(
+    const shippingGst = Number(order.shipping_gst_amount || 0);
+    const itemsTax = Math.max(0, totalTax - shippingGst);
+    const subtotalAfterDiscount = Math.max(
       0,
-      Number(order.subtotal || 0) - Number(order.discount_amount || 0) - (order.tax_inclusive !== false ? totalTax : 0)
+      Number(order.subtotal || 0) - Number(order.discount_amount || 0)
     );
+    const taxableValue =
+      serverTotals?.taxableValue ??
+      Math.max(
+        0,
+        Math.round(
+          (subtotalAfterDiscount - (order.tax_inclusive !== false ? itemsTax : 0)) * 100
+        ) / 100
+      );
     await sbRequest(sb, 'invoices', {
       method: 'POST',
       body: JSON.stringify({
@@ -732,6 +781,20 @@ async function confirmPaidOrderIdempotent({
       confirmed_at: nowIso,
     });
     if (patched.order) syncedOrder = patched.order;
+  }
+
+  if (syncedOrder?.id && !wasAlreadyPaid) {
+    try {
+      const stockRpc = await sbRequest(sb, 'rpc/deduct_order_stock_once', {
+        method: 'POST',
+        body: JSON.stringify({ p_order_id: syncedOrder.id }),
+      });
+      if (stockRpc.ok) {
+        syncedOrder = { ...syncedOrder, stock_deducted: true };
+      }
+    } catch {
+      // Graceful skip if stock deduction RPC not yet migrated
+    }
   }
 
   if (syncedOrder?.id) {
@@ -858,18 +921,30 @@ export async function createRazorpayOrder(body, env = process.env, req = null) {
 
   let serverTotals = null;
   let internalOrder = null;
-  let finalOrderNumber = String(clientOrderNumber || '').trim() || `KOVA-${Date.now()}`;
-  let finalInvoiceNumber =
-    String(clientInvoiceNumber || '').trim() ||
-    `${storeSettings?.invoice_prefix || 'INV/KV/26-27/'}${Date.now().toString().slice(-5)}`;
+  const fallbackIds = await allocateIdentifiersServer(sb, storeSettings);
+  let finalOrderNumber = String(clientOrderNumber || '').trim() || fallbackIds.orderNumber;
+  let finalInvoiceNumber = String(clientInvoiceNumber || '').trim() || fallbackIds.invoiceNumber;
   let payableAmount = Number(clientTotalAmount || 0);
 
   // Authoritative server computation + DB pending order creation when Supabase Service Role is configured
   if (sb.url && sb.serviceKey && Array.isArray(items) && items.length > 0) {
-    const prodRes = await sbRequest(sb, 'products?select=id,sku,name,price_inr,gst_rate,hsn_code');
+    const prodRes = await sbRequest(sb, 'products?select=id,sku,name,price_inr,gst_rate,hsn_code,stock,variants');
     const dbProducts = Array.isArray(prodRes.data) ? prodRes.data : [];
     const prodById = new Map(dbProducts.map((p) => [p.id, p]));
     const prodBySku = new Map(dbProducts.map((p) => [p.sku, p]));
+
+    for (const item of items) {
+      const qty = Math.max(1, Number(item.quantity || 1));
+      const dbProd = prodById.get(item.id) || prodById.get(item.product_id) || prodBySku.get(item.sku);
+      if (dbProd && dbProd.stock !== undefined && dbProd.stock !== null && Number(dbProd.stock) < qty) {
+        return {
+          status: 409,
+          data: {
+            error: `Insufficient stock for ${dbProd.name} (requested ${qty}, available ${dbProd.stock}).`,
+          },
+        };
+      }
+    }
 
     const resolvedItems = items.map((item) => {
       const dbProd = prodById.get(item.id) || prodById.get(item.product_id) || prodBySku.get(item.sku);
@@ -916,7 +991,7 @@ export async function createRazorpayOrder(body, env = process.env, req = null) {
     }
 
     if (!internalOrder) {
-      if (!clientOrderNumber && storeSettings?.next_invoice_seq) {
+      if (!clientOrderNumber && !fallbackIds.fromRpc && storeSettings?.next_invoice_seq) {
         const seq = Number(storeSettings.next_invoice_seq);
         const prefix = storeSettings.invoice_prefix || 'INV/KV/26-27/';
         const suffix = Math.floor(10 + Math.random() * 89);

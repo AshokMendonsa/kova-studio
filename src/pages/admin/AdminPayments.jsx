@@ -15,7 +15,7 @@ import {
 import { useStoreData } from '../../stores/storeData';
 import { formatINR } from '../../utils/commerce';
 import { GstInvoiceModal } from '../../components/GstInvoiceModal';
-import { getSupabaseAccessToken } from '../../lib/supabaseSync';
+import { getSupabaseAccessToken, fetchAdminLedgersFromSupabase } from '../../lib/supabaseSync';
 
 const PAYMENT_TABS = [
   { id: 'all', label: 'All Payments' },
@@ -109,6 +109,7 @@ export function AdminPayments() {
   const [rzpData, setRzpData] = useState(null);
   const [rzpLoading, setRzpLoading] = useState(false);
   const [rzpError, setRzpError] = useState('');
+  const [dbLedgers, setDbLedgers] = useState(null);
   const [actionNotice, setActionNotice] = useState('');
   const [refundTarget, setRefundTarget] = useState(null);
   const [refundAmount, setRefundAmount] = useState('');
@@ -205,10 +206,13 @@ export function AdminPayments() {
     setStripeLoading(true);
     setStripeError('');
     try {
-      const resp = await fetch('/api/stripe/transactions');
+      const token = await getSupabaseAccessToken();
+      const resp = await fetch('/api/stripe/transactions', {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
       const data = await resp.json();
       if (!resp.ok) {
-        throw new Error(data.error || 'Unable to load Stripe test transactions.');
+        throw new Error(data.error || 'Unable to load Stripe transactions.');
       }
       setStripeData(data);
     } catch (err) {
@@ -223,6 +227,9 @@ export function AdminPayments() {
 
   useEffect(() => {
     fetchStripeLedger();
+    fetchAdminLedgersFromSupabase().then((res) => {
+      if (res) setDbLedgers(res);
+    });
   }, [fetchStripeLedger]);
 
   const metrics = useMemo(() => {
@@ -628,6 +635,17 @@ export function AdminPayments() {
                                     RZP Order: {order.razorpay_order_id}
                                   </p>
                                 )}
+                                {(() => {
+                                  const ordAttempts = (dbLedgers?.attempts || []).filter(
+                                    (a) => a.order_number === order.order_number
+                                  );
+                                  if (!ordAttempts.length) return null;
+                                  return (
+                                    <p className="text-[10px] text-[#6B6B6B] mt-1">
+                                      DB Attempts: {ordAttempts.length} (latest: {ordAttempts[0].status})
+                                    </p>
+                                  );
+                                })()}
                               </div>
                               <div>
                                 <p className="text-[#6B6B6B] uppercase text-[10px]">

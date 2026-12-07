@@ -85,7 +85,7 @@ function attachPaymentMiddleware(middlewares, env) {
       }
 
       if (urlObj.pathname === '/api/stripe/transactions' && req.method === 'GET') {
-        const result = await listStripeTransactions(env);
+        const result = await listStripeTransactions(env, req);
         return sendJson(result.status, result.data);
       }
 

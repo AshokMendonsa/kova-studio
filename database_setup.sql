@@ -978,6 +978,48 @@ create policy "Admin full access invoices" on public.invoices for all using (pub
 drop policy if exists "Admin read webhook events" on public.webhook_events;
 create policy "Admin read webhook events" on public.webhook_events for select using (public.is_admin());
 
+alter table public.orders add column if not exists stock_deducted boolean not null default false;
+create sequence if not exists public.kova_order_seq start with 1004;
+
+create or replace function public.next_kova_order_identifiers()
+returns table (seq_num bigint, order_number text, invoice_number text)
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_seq bigint;
+  v_prefix text := 'INV/KV/26-27/';
+begin
+  v_seq := nextval('public.kova_order_seq');
+  select coalesce(nullif(invoice_prefix, ''), 'INV/KV/26-27/') into v_prefix from public.store_settings where id = 1;
+  update public.store_settings set next_invoice_seq = v_seq + 1 where id = 1;
+  return query select v_seq, 'KOVA-' || extract(year from now())::int::text || '-' || v_seq::text, v_prefix || lpad(v_seq::text, 4, '0');
+end;
+$$;
+
+grant execute on function public.next_kova_order_identifiers() to anon, authenticated, service_role;
+
+create or replace function public.deduct_order_stock_once(p_order_id uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_claimed uuid;
+begin
+  update public.orders set stock_deducted = true where id = p_order_id and coalesce(stock_deducted, false) = false returning id into v_claimed;
+  if v_claimed is null then return false; end if;
+  update public.products p set stock = greatest(0, p.stock - item_totals.qty)
+    from (select oi.product_id, sum(oi.quantity)::int as qty from public.order_items oi where oi.order_id = p_order_id and oi.product_id is not null group by oi.product_id) item_totals
+   where p.id = item_totals.product_id;
+  return true;
+end;
+$$;
+
+grant execute on function public.deduct_order_stock_once(uuid) to service_role;
+
 -- -----------------------------------------------------------------------------
 -- SECTION 8: VERIFICATION QUERIES (Run after execution to confirm setup)
 -- -----------------------------------------------------------------------------

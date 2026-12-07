@@ -15,8 +15,17 @@ export function GstInvoiceModal({ order, onClose }) {
 
   if (!order) return null;
 
-  const buyerCompany = order.shipping_address?.company_name || prefs.companyName || '';
-  const buyerGstin = order.shipping_address?.gstin || prefs.gstin || '';
+  const buyerSnapshot = order.buyer_snapshot || {};
+  const snapAddr = buyerSnapshot.shipping_address || order.shipping_address || {};
+  const hasFrozenBuyer = Boolean(
+    order.buyer_snapshot ||
+      'company_name' in (order.shipping_address || {}) ||
+      'gstin' in (order.shipping_address || {})
+  );
+  const buyerCompany =
+    snapAddr.company_name || buyerSnapshot.company_name || (hasFrozenBuyer ? '' : prefs.companyName || '');
+  const buyerGstin =
+    snapAddr.gstin || buyerSnapshot.gstin || (hasFrozenBuyer ? '' : prefs.gstin || '');
   const seller = {
     legal_name: order.seller_snapshot?.legal_name || storeSettings.legal_name,
     store_name: order.seller_snapshot?.store_name || storeSettings.store_name,

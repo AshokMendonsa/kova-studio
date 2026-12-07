@@ -37,6 +37,7 @@ alter table public.orders
   add column if not exists tax_inclusive boolean not null default true,
   add column if not exists shipping_gst_amount numeric(10, 2) not null default 0,
   add column if not exists refunded_amount numeric(10, 2) not null default 0,
+  add column if not exists stock_deducted boolean not null default false,
   add column if not exists paid_at timestamptz,
   add column if not exists confirmed_at timestamptz;
 
@@ -299,3 +300,88 @@ create policy "Admin full access invoices"
 drop policy if exists "Admin read webhook events" on public.webhook_events;
 create policy "Admin read webhook events"
   on public.webhook_events for select using (public.is_admin());
+
+-- -----------------------------------------------------------------------------
+-- 11. ATOMIC ORDER/INVOICE SEQUENCE & IDEMPOTENT STOCK DEDUCTION RPCs
+-- -----------------------------------------------------------------------------
+create sequence if not exists public.kova_order_seq start with 1004;
+
+do $$
+declare
+  v_seed bigint := 1004;
+begin
+  select greatest(coalesce(next_invoice_seq, 1004), 1004)
+    into v_seed
+    from public.store_settings
+   where id = 1;
+  if coalesce(v_seed, 1004) > 1004 then
+    perform setval('public.kova_order_seq', v_seed, false);
+  end if;
+exception when undefined_table then
+  null;
+end $$;
+
+create or replace function public.next_kova_order_identifiers()
+returns table (seq_num bigint, order_number text, invoice_number text)
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_seq bigint;
+  v_prefix text := 'INV/KV/26-27/';
+begin
+  v_seq := nextval('public.kova_order_seq');
+  select coalesce(nullif(invoice_prefix, ''), 'INV/KV/26-27/')
+    into v_prefix
+    from public.store_settings
+   where id = 1;
+
+  update public.store_settings
+     set next_invoice_seq = v_seq + 1
+   where id = 1;
+
+  return query select
+    v_seq,
+    'KOVA-' || extract(year from now())::int::text || '-' || v_seq::text,
+    v_prefix || lpad(v_seq::text, 4, '0');
+end;
+$$;
+
+grant execute on function public.next_kova_order_identifiers() to anon, authenticated, service_role;
+
+create or replace function public.deduct_order_stock_once(p_order_id uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_claimed uuid;
+begin
+  update public.orders
+     set stock_deducted = true
+   where id = p_order_id
+     and coalesce(stock_deducted, false) = false
+  returning id into v_claimed;
+
+  if v_claimed is null then
+    return false;
+  end if;
+
+  update public.products p
+     set stock = greatest(0, p.stock - item_totals.qty)
+    from (
+      select oi.product_id, sum(oi.quantity)::int as qty
+        from public.order_items oi
+       where oi.order_id = p_order_id
+         and oi.product_id is not null
+       group by oi.product_id
+    ) item_totals
+   where p.id = item_totals.product_id;
+
+  return true;
+end;
+$$;
+
+grant execute on function public.deduct_order_stock_once(uuid) to service_role;

@@ -718,7 +718,9 @@ export const useStoreData = create(
                 .reduce((s, item) => s + Number(item.quantity), 0);
               if (!orderedQty) return prod;
               const nextStock = Math.max(0, Number(prod.stock) - orderedQty);
-              syncProductUpdate(prod.id, prod.sku, { stock: nextStock });
+              if (!merged.stock_deducted) {
+                syncProductUpdate(prod.id, prod.sku, { stock: nextStock });
+              }
               return { ...prod, stock: nextStock };
             });
 
