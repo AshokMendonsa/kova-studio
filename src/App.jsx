@@ -2,7 +2,7 @@ import React, { Suspense, lazy, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { StorefrontLayout } from './components/StorefrontLayout';
 import { ProtectedRoute } from './components/ProtectedRoute';
-import { PageLoader, TopProgressBar, InitialSplashCurtain } from './components/PageLoader';
+import { PageLoader, TopProgressBar, BuildUpdateBanner } from './components/PageLoader';
 import { useAuthStore } from './stores/authStore';
 import { useStoreData } from './stores/storeData';
 
@@ -50,8 +50,8 @@ export function App() {
 
   return (
     <BrowserRouter>
-      <InitialSplashCurtain />
       <TopProgressBar />
+      <BuildUpdateBanner />
       <Suspense fallback={<PageLoader />}>
         <Routes>
           {/* Customer Storefront */}

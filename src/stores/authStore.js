@@ -136,8 +136,8 @@ export const useAuthStore = create(
       recoveryMode: false,
       oauthProviders: { checked: false, external: {} },
 
-      loadOAuthProviders: async () => {
-        const res = await getEnabledOAuthProviders();
+      loadOAuthProviders: async (force = false) => {
+        const res = await getEnabledOAuthProviders(force);
         set({ oauthProviders: res });
         return res;
       },
@@ -514,6 +514,20 @@ export const useAuthStore = create(
             resendCooldownUntil: 0,
             recoveryMode: false,
           });
+          // Force fresh OAuth provider status & auto-reload if a newer deploy is live on server
+          getEnabledOAuthProviders(true)
+            .then((res) => set({ oauthProviders: res }))
+            .catch(() => {});
+          if (typeof window !== 'undefined' && typeof __KOVA_BUILD_ID__ !== 'undefined') {
+            fetch(`/version.json?t=${Date.now()}`, { cache: 'no-store' })
+              .then((r) => (r.ok ? r.json() : null))
+              .then((d) => {
+                if (d?.buildId && d.buildId !== __KOVA_BUILD_ID__) {
+                  window.location.reload();
+                }
+              })
+              .catch(() => {});
+          }
         }
       },
 

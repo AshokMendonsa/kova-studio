@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { AnimatePresence, motion } from 'framer-motion';
 
 /**
  * PageLoader - Precision geometric architectural loader for lazy route suspense.
@@ -81,43 +80,56 @@ export function TopProgressBar() {
 }
 
 /**
- * InitialSplashCurtain - Fast non-blocking initial entrance fade (340ms) for seamless studio load.
+ * BuildUpdateBanner - Checks for newer Vercel deployments cleanly so open SPA tabs never stay stale.
  */
-export function InitialSplashCurtain() {
-  const [visible, setVisible] = useState(true);
+export function BuildUpdateBanner() {
+  const [hasUpdate, setHasUpdate] = useState(false);
 
   useEffect(() => {
-    const t = setTimeout(() => setVisible(false), 320);
-    return () => clearTimeout(t);
+    const currentId = typeof __KOVA_BUILD_ID__ !== 'undefined' ? __KOVA_BUILD_ID__ : '';
+    if (!currentId) return;
+
+    let cancelled = false;
+    const checkVersion = async () => {
+      try {
+        const resp = await fetch(`/version.json?t=${Date.now()}`, { cache: 'no-store' });
+        if (!resp.ok) return;
+        const data = await resp.json();
+        if (!cancelled && data?.buildId && data.buildId !== currentId) {
+          setHasUpdate(true);
+        }
+      } catch {
+        // ignore offline check
+      }
+    };
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') checkVersion();
+    };
+    window.addEventListener('focus', checkVersion);
+    document.addEventListener('visibilitychange', onVisibility);
+    const interval = setInterval(checkVersion, 60000);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('focus', checkVersion);
+      document.removeEventListener('visibilitychange', onVisibility);
+      clearInterval(interval);
+    };
   }, []);
 
+  if (!hasUpdate) return null;
+
   return (
-    <AnimatePresence>
-      {visible && (
-        <motion.div
-          initial={{ opacity: 1 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-          className="fixed inset-0 z-[70] pointer-events-none bg-[#F9F8F6] flex flex-col items-center justify-center"
-        >
-          <motion.div
-            initial={{ opacity: 0.4, scale: 0.94 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-            className="flex items-center gap-3"
-          >
-            <svg width="24" height="24" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-              <rect x="6" y="5" width="5" height="22" fill="#111111" />
-              <polygon points="12.5,14 20.8,5 26.2,5 16,16 26.2,27 20.8,27 12.5,18" fill="#111111" />
-            </svg>
-            <span className="font-mono text-xs tracking-[0.28em] uppercase text-[#111111]">
-              KOVA STUDIO
-            </span>
-          </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+    <div className="fixed bottom-4 left-4 z-50 bg-[#111111] text-white px-4 py-2.5 shadow-md flex items-center gap-3 font-mono text-[11px] uppercase tracking-[0.12em]">
+      <span>New version live</span>
+      <button
+        type="button"
+        onClick={() => window.location.reload()}
+        className="px-2.5 py-1 bg-white text-[#111111] font-semibold cursor-pointer hover:bg-[#F9F8F6]"
+      >
+        Refresh
+      </button>
+    </div>
   );
 }
 

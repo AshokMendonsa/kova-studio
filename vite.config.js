@@ -149,7 +149,7 @@ function attachPaymentMiddleware(middlewares, env) {
   });
 }
 
-function kovaPaymentApiPlugin() {
+function kovaPaymentApiPlugin(buildId) {
   let loadedEnv = {};
   return {
     name: 'kova-payment-api',
@@ -160,16 +160,37 @@ function kovaPaymentApiPlugin() {
       };
     },
     configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        if (req.url?.startsWith('/version.json')) {
+          res.statusCode = 200;
+          res.setHeader('Content-Type', 'application/json');
+          res.setHeader('Cache-Control', 'no-store');
+          return res.end(JSON.stringify({ buildId }));
+        }
+        return next();
+      });
       attachPaymentMiddleware(server.middlewares, loadedEnv);
     },
     configurePreviewServer(server) {
       attachPaymentMiddleware(server.middlewares, loadedEnv);
     },
+    generateBundle() {
+      this.emitFile({
+        type: 'asset',
+        fileName: 'version.json',
+        source: JSON.stringify({ buildId }),
+      });
+    },
   };
 }
 
+const BUILD_ID = String(Date.now());
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), kovaPaymentApiPlugin()],
+  define: {
+    __KOVA_BUILD_ID__: JSON.stringify(BUILD_ID),
+  },
+  plugins: [react(), tailwindcss(), kovaPaymentApiPlugin(BUILD_ID)],
   build: {
     rollupOptions: {
       output: {
