@@ -66,6 +66,8 @@ import {
 } from '../lib/supabaseSync';
 import { isSupabaseConfigured } from '../lib/supabase';
 
+const sentOrderEmailKeys = new Set();
+
 async function notifyOrderStatusEmail(orderObj, storeSettings) {
   if (storeSettings?.send_order_confirmation_email === false) return;
   const email = String(orderObj?.customer_email || '').trim();
@@ -681,11 +683,15 @@ export const useStoreData = create(
           typeof window !== 'undefined' &&
           newOrder.customer_email?.includes('@')
         ) {
-          fetch('/api/orders/send-confirmation', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(newOrder),
-          }).catch(() => {});
+          const emailKey = `${newOrder.order_number}:${newOrder.customer_email.toLowerCase()}`;
+          if (!sentOrderEmailKeys.has(emailKey)) {
+            sentOrderEmailKeys.add(emailKey);
+            fetch('/api/orders/send-confirmation', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(newOrder),
+            }).catch(() => {});
+          }
         }
         return newOrder;
       },

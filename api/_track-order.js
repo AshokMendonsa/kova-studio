@@ -6,6 +6,19 @@ import {
 } from './_mailer.js';
 import { buildSupabaseServiceHeaders } from './_supabase.js';
 
+const recentConfirmationSends = new Map();
+const DEDUP_WINDOW_MS = 5 * 60 * 1000;
+
+function wasRecentlySent(key) {
+  const ts = recentConfirmationSends.get(key);
+  if (!ts) return false;
+  if (Date.now() - ts > DEDUP_WINDOW_MS) {
+    recentConfirmationSends.delete(key);
+    return false;
+  }
+  return true;
+}
+
 function getSb(env = process.env) {
   return {
     url: (env.SUPABASE_URL || env.VITE_SUPABASE_URL || '').trim().replace(/\/$/, ''),
@@ -210,10 +223,19 @@ export async function handleSendOrderConfirmation(req, env = process.env) {
     return { status: 400, data: { ok: false, error: 'order_number is required.' } };
   }
 
+  const dedupKey = `${orderNumber.toUpperCase()}:${email.toLowerCase()}`;
+  if (wasRecentlySent(dedupKey)) {
+    return {
+      status: 200,
+      data: { ok: true, deduplicated: true, provider: 'dedup-cache', messageId: null, error: null },
+    };
+  }
+  recentConfirmationSends.set(dedupKey, Date.now());
+
   const result = await sendTransactionalEmail(
     {
       to: email,
-      subject: `Order Confirmation - ${orderNumber}`,
+      subject: `Your KOVA order ${orderNumber}`,
       html: buildOrderEmailHtml(order, env),
       text: buildOrderEmailText(order, env),
     },

@@ -796,7 +796,7 @@ async function confirmPaidOrderIdempotent({
       const mailRes = await sendTransactionalEmail(
         {
           to: recipient,
-          subject: `Order Confirmation - ${emailPayload.order_number || paymentId}`,
+          subject: `Your KOVA order ${emailPayload.order_number || paymentId}`,
           html: buildOrderEmailHtml(emailPayload, env),
           text: buildOrderEmailText(emailPayload, env),
         },
@@ -1358,6 +1358,7 @@ export async function handleRazorpayWebhook(
 
   let orderSynced = false;
   let emailSent = false;
+  let wasAlreadyPaid = false;
 
   if ((eventName === 'payment.captured' || eventName === 'order.paid') && paymentEntity) {
     // Verify order amount & currency before confirming when order record exists
@@ -1383,6 +1384,7 @@ export async function handleRazorpayWebhook(
       });
       orderSynced = Boolean(res.order);
       emailSent = res.emailSent;
+      wasAlreadyPaid = Boolean(res.wasAlreadyPaid);
     }
   } else if (eventName === 'payment.failed' && paymentEntity) {
     if (order && String(order.payment_status).toLowerCase() !== 'paid') {
@@ -1465,6 +1467,7 @@ export async function handleRazorpayWebhook(
     paymentEntity?.email || paymentEntity?.notes?.customer_email || order?.customer_email || '';
   if (
     !emailSent &&
+    !wasAlreadyPaid &&
     recipientEmail &&
     eventName === 'payment.captured' &&
     storeSettings?.send_payment_receipt_email !== false

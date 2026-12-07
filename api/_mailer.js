@@ -1,4 +1,3 @@
-import crypto from 'node:crypto';
 import nodemailer from 'nodemailer';
 import { buildServerAppUrl } from './_app-url.js';
 
@@ -32,14 +31,34 @@ function htmlToPlainFallback(html = '') {
     .trim();
 }
 
-function wrapTransactionalHtml({ title, lead, bodyHtml, order = {}, env = process.env }) {
-  const trackUrl = buildServerAppUrl('/track-order', env);
+function resolveSenderEmail(env = process.env) {
+  const fromRaw = String(env.EMAIL_FROM || '').trim();
+  const match = fromRaw.match(/<([^>]+)>/);
+  if (match?.[1]) return match[1].trim();
+  if (fromRaw.includes('@')) return fromRaw;
+  return String(env.SMTP_USER || '').trim();
+}
+
+function resolveSupportEmail(order = {}, env = process.env) {
+  const senderEmail = resolveSenderEmail(env);
+  const sellerSupport = String(order?.seller_snapshot?.support_email || '').trim();
+  if (senderEmail && sellerSupport) {
+    const senderDomain = senderEmail.split('@')[1]?.toLowerCase();
+    const supportDomain = sellerSupport.split('@')[1]?.toLowerCase();
+    if (senderDomain && supportDomain === senderDomain) {
+      return sellerSupport;
+    }
+  }
+  return senderEmail || sellerSupport || '';
+}
+
+function wrapTransactionalHtml({ title, greeting, bodyHtml, order = {}, env = process.env }) {
+  const trackUrl = order?.order_number
+    ? buildServerAppUrl(`/track-order?order=${encodeURIComponent(order.order_number)}`, env)
+    : buildServerAppUrl('/track-order', env);
   const seller = order?.seller_snapshot || {};
-  const legalName = seller.legal_name || 'KOVA Essentials Private Limited';
-  const address =
-    seller.business_address || '42 Indiranagar 100 Feet Road, Bengaluru, Karnataka 560038';
-  const gstin = seller.gstin || '29AABCK4829L1Z5';
-  const supportEmail = seller.support_email || 'care@kova.studio';
+  const storeName = seller.store_name || 'KOVA Studio';
+  const supportEmail = resolveSupportEmail(order, env);
 
   return `<!doctype html>
 <html lang="en">
@@ -48,35 +67,20 @@ function wrapTransactionalHtml({ title, lead, bodyHtml, order = {}, env = proces
   <meta name="viewport" content="width=device-width,initial-scale=1.0" />
   <title>${escapeHtml(title)}</title>
 </head>
-<body style="margin:0;padding:24px 12px;background-color:#F7F6F2;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#111111;">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;margin:0 auto;background:#FFFFFF;border:1px solid #E5E5E0;">
-    <tr>
-      <td style="padding:28px 28px 20px;border-bottom:1px solid #E5E5E0;">
-        <div style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;letter-spacing:0.14em;text-transform:uppercase;color:#6B6B6B;">
-          KOVA STUDIO
-        </div>
-        <h1 style="margin:8px 0 6px;font-size:20px;font-weight:600;color:#111111;">
-          ${escapeHtml(title)}
-        </h1>
-        ${
-          lead
-            ? `<p style="margin:0;font-size:13px;line-height:1.5;color:#525252;">${escapeHtml(lead)}</p>`
-            : ''
-        }
-      </td>
-    </tr>
+<body style="margin:0;padding:24px 16px;background-color:#ffffff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#111111;font-size:14px;line-height:1.6;">
+  <div style="max-width:560px;margin:0 auto;">
+    <p style="margin:0 0 16px;font-weight:600;font-size:15px;color:#111111;">${escapeHtml(storeName)}</p>
+    ${greeting ? `<p style="margin:0 0 12px;">${escapeHtml(greeting)}</p>` : ''}
     ${bodyHtml}
-    <tr>
-      <td style="padding:18px 28px;border-top:1px solid #E5E5E0;background:#FAF9F6;font-size:11px;line-height:1.6;color:#6B6B6B;">
-        <div style="color:#111111;font-weight:600;">${escapeHtml(legalName)}</div>
-        <div>${escapeHtml(address)} | GSTIN: ${escapeHtml(gstin)}</div>
-        <div style="margin-top:4px;">
-          Questions about this order? Reply to this email or contact ${escapeHtml(supportEmail)}.
-          <a href="${escapeHtml(trackUrl)}" style="color:#111111;text-decoration:underline;">Track Orders</a>
-        </div>
-      </td>
-    </tr>
-  </table>
+    <p style="margin:24px 0 8px;">
+      View your order status and tax invoice:<br />
+      <a href="${escapeHtml(trackUrl)}" style="color:#111111;text-decoration:underline;word-break:break-all;">${escapeHtml(trackUrl)}</a>
+    </p>
+    <p style="margin:20px 0 0;padding-top:16px;border-top:1px solid #e5e5e5;font-size:12px;color:#555555;">
+      Best regards,<br />
+      ${escapeHtml(storeName)}${supportEmail ? `<br />Reply to: ${escapeHtml(supportEmail)}` : ''}
+    </p>
+  </div>
 </body>
 </html>`;
 }
@@ -116,10 +120,8 @@ export async function sendTransactionalEmail(
       subject: cleanSubject,
       text: plainText,
       html: html || undefined,
-      headers: {
-        'X-Entity-Ref-ID': crypto.randomUUID(),
-        'X-Auto-Response-Suppress': 'OOF, AutoReply',
-      },
+      disableFileAccess: true,
+      disableUrlAccess: true,
     });
 
     return {
@@ -201,20 +203,21 @@ export function buildOrderEmailText(order, env = process.env) {
     Number(order?.cgst_amount || 0) +
     Number(order?.sgst_amount || 0) +
     Number(order?.igst_amount || 0);
+  const supportEmail = resolveSupportEmail(order, env);
 
   return [
-    `Order Confirmation - ${order?.order_number || ''}`,
-    `Hello ${order?.customer_name || 'Customer'},`,
-    `Your order ${order?.order_number || ''} has been registered and is being prepared.`,
-    order?.invoice_number ? `Invoice: ${order.invoice_number}` : '',
-    `Payment: ${paymentLabel} (${isPaid ? 'PAID' : 'PAY ON DELIVERY'})`,
-    order?.payment_reference ? `Payment Reference: ${order.payment_reference}` : '',
+    `Hi ${order?.customer_name || 'there'},`,
     '',
-    'Items:',
+    `Thanks for your order with KOVA Studio. We have received order ${order?.order_number || ''} and are preparing it for dispatch.`,
+    order?.invoice_number ? `Invoice reference: ${order.invoice_number}` : '',
+    `Payment: ${paymentLabel} (${isPaid ? 'Paid' : 'Pay on delivery'})`,
+    order?.payment_reference ? `Payment reference: ${order.payment_reference}` : '',
+    '',
+    'Order summary:',
     ...items.map((it) => {
       const qty = Number(it.quantity || 1);
       const lineTotal = Number(it.line_total ?? Number(it.unit_price || 0) * qty);
-      return `- ${qty}x ${it.product_name || 'Item'} (${it.variant_name || 'Standard'}): ${formatINRText(lineTotal)}`;
+      return `- ${qty} x ${it.product_name || 'Item'} (${it.variant_name || 'Standard'}): ${formatINRText(lineTotal)}`;
     }),
     '',
     `Subtotal: ${formatINRText(order?.subtotal)}`,
@@ -222,21 +225,25 @@ export function buildOrderEmailText(order, env = process.env) {
       ? `Discount: -${formatINRText(order.discount_amount)}`
       : '',
     `GST (${order?.tax_type === 'IGST' ? 'IGST' : 'CGST + SGST'}): ${formatINRText(taxAmount)}`,
-    `Shipping: ${Number(order?.shipping_fee || 0) > 0 ? formatINRText(order.shipping_fee) : 'Complimentary'}`,
+    `Shipping: ${Number(order?.shipping_fee || 0) > 0 ? formatINRText(order.shipping_fee) : 'Free'}`,
     `Total: ${formatINRText(order?.total_amount)}`,
     addr?.line1
-      ? `Delivery Address: ${addr.line1}, ${addr.city}, ${addr.state} - ${addr.pincode}`
+      ? `Delivery address: ${addr.line1}, ${addr.city}, ${addr.state} - ${addr.pincode}`
       : '',
-    `Track your order and view invoice: ${trackUrl}`,
+    '',
+    `View your order status and tax invoice: ${trackUrl}`,
+    '',
+    'Best regards,',
+    'KOVA Studio',
+    supportEmail ? `Reply to: ${supportEmail}` : '',
   ]
-    .filter(Boolean)
-    .join('\n');
+    .filter((line) => line !== undefined)
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
 }
 
 export function buildOrderEmailHtml(order, env = process.env) {
-  const trackUrl = order?.order_number
-    ? buildServerAppUrl(`/track-order?order=${encodeURIComponent(order.order_number)}`, env)
-    : buildServerAppUrl('/track-order', env);
   const items = Array.isArray(order?.items) ? order.items : [];
   const addr = order?.shipping_address || {};
   const isPaid = String(order?.payment_status || '').toLowerCase() === 'paid';
@@ -248,18 +255,10 @@ export function buildOrderEmailHtml(order, env = process.env) {
       const lineTotal = Number(item.line_total ?? Number(item.unit_price || 0) * qty);
       return `
         <tr>
-          <td style="padding:10px 0;border-bottom:1px solid #E5E5E0;font-size:13px;color:#111111;">
-            <strong>${escapeHtml(item.product_name || 'Item')}</strong>
-            ${
-              item.variant_name
-                ? `<div style="font-size:11px;color:#6B6B6B;margin-top:2px;">Variant: ${escapeHtml(item.variant_name)}${item.hsn_code ? ` | HSN ${escapeHtml(item.hsn_code)}` : ''}</div>`
-                : ''
-            }
+          <td style="padding:8px 0;border-bottom:1px solid #eeeeee;color:#111111;">
+            ${escapeHtml(item.product_name || 'Item')}${item.variant_name ? ` (${escapeHtml(item.variant_name)})` : ''} x ${qty}
           </td>
-          <td style="padding:10px 8px;border-bottom:1px solid #E5E5E0;font-size:12px;color:#525252;text-align:center;font-family:monospace;">
-            ${qty}
-          </td>
-          <td style="padding:10px 0;border-bottom:1px solid #E5E5E0;font-size:13px;color:#111111;text-align:right;font-family:monospace;">
+          <td style="padding:8px 0;border-bottom:1px solid #eeeeee;color:#111111;text-align:right;">
             ${formatINRText(lineTotal)}
           </td>
         </tr>`;
@@ -272,116 +271,55 @@ export function buildOrderEmailHtml(order, env = process.env) {
     Number(order?.igst_amount || 0);
 
   const bodyHtml = `
-    <tr>
-      <td style="padding:18px 28px;background:#FAF9F6;border-bottom:1px solid #E5E5E0;">
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="font-size:12px;">
-          <tr>
-            <td style="padding:4px 0;color:#6B6B6B;">Order Number</td>
-            <td style="padding:4px 0;text-align:right;font-family:monospace;font-weight:600;color:#111111;">
-              ${escapeHtml(order?.order_number || '')}
-            </td>
-          </tr>
-          ${
-            order?.invoice_number
-              ? `<tr>
-                  <td style="padding:4px 0;color:#6B6B6B;">GST Invoice</td>
-                  <td style="padding:4px 0;text-align:right;font-family:monospace;color:#111111;">
-                    ${escapeHtml(order.invoice_number)}
-                  </td>
-                </tr>`
-              : ''
-          }
-          <tr>
-            <td style="padding:4px 0;color:#6B6B6B;">Payment Status</td>
-            <td style="padding:4px 0;text-align:right;font-family:monospace;color:#111111;">
-              ${escapeHtml(paymentLabel)} - ${isPaid ? 'PAID' : 'PAY ON DELIVERY'}
-            </td>
-          </tr>
-          ${
-            order?.payment_reference
-              ? `<tr>
-                  <td style="padding:4px 0;color:#6B6B6B;">Payment Reference</td>
-                  <td style="padding:4px 0;text-align:right;font-family:monospace;color:#111111;">
-                    ${escapeHtml(order.payment_reference)}
-                  </td>
-                </tr>`
-              : ''
-          }
-        </table>
-      </td>
-    </tr>
-
-    <tr>
-      <td style="padding:20px 28px;">
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
-          <thead>
-            <tr>
-              <th align="left" style="padding-bottom:8px;border-bottom:1px solid #111111;font-family:monospace;font-size:10px;text-transform:uppercase;letter-spacing:0.12em;color:#6B6B6B;">Item</th>
-              <th align="center" style="padding-bottom:8px;border-bottom:1px solid #111111;font-family:monospace;font-size:10px;text-transform:uppercase;letter-spacing:0.12em;color:#6B6B6B;">Qty</th>
-              <th align="right" style="padding-bottom:8px;border-bottom:1px solid #111111;font-family:monospace;font-size:10px;text-transform:uppercase;letter-spacing:0.12em;color:#6B6B6B;">Amount</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${itemRows}
-          </tbody>
-        </table>
-
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:16px;font-size:12px;">
-          <tr>
-            <td style="padding:4px 0;color:#6B6B6B;">Subtotal</td>
-            <td style="padding:4px 0;text-align:right;font-family:monospace;">${formatINRText(order?.subtotal)}</td>
-          </tr>
-          ${
-            Number(order?.discount_amount || 0) > 0
-              ? `<tr>
-                  <td style="padding:4px 0;color:#2D4A3E;">Discount${order?.coupon_code ? ` (${escapeHtml(order.coupon_code)})` : ''}</td>
-                  <td style="padding:4px 0;text-align:right;font-family:monospace;color:#2D4A3E;">-${formatINRText(order.discount_amount)}</td>
-                </tr>`
-              : ''
-          }
-          <tr>
-            <td style="padding:4px 0;color:#6B6B6B;">GST (${order?.tax_type === 'IGST' ? 'IGST' : 'CGST + SGST'})</td>
-            <td style="padding:4px 0;text-align:right;font-family:monospace;">${formatINRText(taxAmount)}</td>
-          </tr>
-          <tr>
-            <td style="padding:4px 0;color:#6B6B6B;">Shipping</td>
-            <td style="padding:4px 0;text-align:right;font-family:monospace;">
-              ${Number(order?.shipping_fee || 0) > 0 ? formatINRText(order.shipping_fee) : 'Complimentary'}
-            </td>
-          </tr>
-          <tr>
-            <td style="padding:12px 0 0;border-top:1px solid #E5E5E0;font-size:14px;font-weight:600;color:#111111;">Total</td>
-            <td style="padding:12px 0 0;border-top:1px solid #E5E5E0;text-align:right;font-family:monospace;font-size:15px;font-weight:600;color:#111111;">
-              ${formatINRText(order?.total_amount)}
-            </td>
-          </tr>
-        </table>
-      </td>
-    </tr>
-
+    <p style="margin:0 0 14px;color:#333333;">
+      Thanks for your order with KOVA Studio. We have received order <strong>${escapeHtml(order?.order_number || '')}</strong> and are preparing it for dispatch.
+    </p>
+    <p style="margin:0 0 16px;color:#555555;font-size:13px;">
+      Order: ${escapeHtml(order?.order_number || '')}<br />
+      ${order?.invoice_number ? `Invoice reference: ${escapeHtml(order.invoice_number)}<br />` : ''}
+      Payment: ${escapeHtml(paymentLabel)} (${isPaid ? 'Paid' : 'Pay on delivery'})
+      ${order?.payment_reference ? `<br />Payment reference: ${escapeHtml(order.payment_reference)}` : ''}
+    </p>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;font-size:13px;margin:12px 0;">
+      <tbody>
+        ${itemRows}
+        <tr>
+          <td style="padding:8px 0 4px;color:#555555;">Subtotal</td>
+          <td style="padding:8px 0 4px;text-align:right;color:#111111;">${formatINRText(order?.subtotal)}</td>
+        </tr>
+        ${
+          Number(order?.discount_amount || 0) > 0
+            ? `<tr>
+                <td style="padding:4px 0;color:#2D4A3E;">Discount${order?.coupon_code ? ` (${escapeHtml(order.coupon_code)})` : ''}</td>
+                <td style="padding:4px 0;text-align:right;color:#2D4A3E;">-${formatINRText(order.discount_amount)}</td>
+              </tr>`
+            : ''
+        }
+        <tr>
+          <td style="padding:4px 0;color:#555555;">GST (${order?.tax_type === 'IGST' ? 'IGST' : 'CGST + SGST'})</td>
+          <td style="padding:4px 0;text-align:right;color:#111111;">${formatINRText(taxAmount)}</td>
+        </tr>
+        <tr>
+          <td style="padding:4px 0;color:#555555;">Shipping</td>
+          <td style="padding:4px 0;text-align:right;color:#111111;">${Number(order?.shipping_fee || 0) > 0 ? formatINRText(order.shipping_fee) : 'Free'}</td>
+        </tr>
+        <tr>
+          <td style="padding:10px 0 0;border-top:1px solid #cccccc;font-weight:600;color:#111111;">Total</td>
+          <td style="padding:10px 0 0;border-top:1px solid #cccccc;text-align:right;font-weight:600;color:#111111;">${formatINRText(order?.total_amount)}</td>
+        </tr>
+      </tbody>
+    </table>
     ${
       addr?.line1
-        ? `<tr>
-            <td style="padding:16px 28px;border-top:1px solid #E5E5E0;background:#FAF9F6;font-size:12px;color:#525252;">
-              <div style="font-family:monospace;font-size:10px;text-transform:uppercase;letter-spacing:0.12em;margin-bottom:4px;color:#111111;">
-                Delivery Address
-              </div>
-              ${escapeHtml(addr.line1)}, ${escapeHtml(addr.city)}, ${escapeHtml(addr.state)} - ${escapeHtml(addr.pincode)}
-            </td>
-          </tr>`
+        ? `<p style="margin:16px 0 0;font-size:13px;color:#555555;">
+            Delivery address: ${escapeHtml(addr.line1)}, ${escapeHtml(addr.city)}, ${escapeHtml(addr.state)} - ${escapeHtml(addr.pincode)}
+          </p>`
         : ''
-    }
-    <tr>
-      <td style="padding:20px 28px;border-top:1px solid #E5E5E0;">
-        <a href="${escapeHtml(trackUrl)}" style="display:inline-block;padding:11px 20px;background:#111111;color:#FFFFFF;text-decoration:none;font-family:monospace;font-size:11px;letter-spacing:0.12em;text-transform:uppercase;">
-          Track Order &amp; Invoice
-        </a>
-      </td>
-    </tr>`;
+    }`;
 
   return wrapTransactionalHtml({
-    title: 'Order Confirmation',
-    lead: `Thank you, ${order?.customer_name || 'Customer'}. Your order has been registered and is being prepared.`,
+    title: `Your KOVA order ${order?.order_number || ''}`.trim(),
+    greeting: `Hi ${order?.customer_name || 'there'},`,
     bodyHtml,
     order,
     env,
@@ -398,48 +336,44 @@ export function buildOrderStatusEmail(payload, env = process.env) {
   const trackUrl = orderNumber
     ? buildServerAppUrl(`/track-order?order=${encodeURIComponent(orderNumber)}`, env)
     : buildServerAppUrl('/track-order', env);
+  const supportEmail = resolveSupportEmail(payload, env);
 
   const bodyHtml = `
-    <tr>
-      <td style="padding:22px 28px;font-size:13px;line-height:1.6;color:#111111;">
-        <p style="margin:0 0 12px;">Your order <strong>${escapeHtml(orderNumber)}</strong> status has been updated to:</p>
-        <div style="display:inline-block;padding:8px 14px;background:#111111;color:#FFFFFF;font-family:monospace;font-size:12px;letter-spacing:0.12em;text-transform:uppercase;">
-          ${escapeHtml(status)}${dispatchStage ? ` (${escapeHtml(dispatchStage.replace(/_/g, ' '))})` : ''}
-        </div>
-        ${
-          carrier || tracking
-            ? `<div style="margin-top:16px;padding:14px;background:#FAF9F6;border:1px solid #E5E5E0;font-size:12px;">
-                ${carrier ? `<div><strong>Courier Partner:</strong> ${escapeHtml(carrier)}</div>` : ''}
-                ${tracking ? `<div style="margin-top:4px;font-family:monospace;"><strong>Tracking Number (AWB):</strong> ${escapeHtml(tracking)}</div>` : ''}
-              </div>`
-            : ''
-        }
-        ${note ? `<p style="margin:14px 0 0;color:#525252;"><strong>Dispatch Note:</strong> ${escapeHtml(note)}</p>` : ''}
-        <p style="margin:20px 0 0;">
-          <a href="${escapeHtml(trackUrl)}" style="display:inline-block;padding:11px 20px;background:#111111;color:#FFFFFF;text-decoration:none;font-family:monospace;font-size:11px;letter-spacing:0.12em;text-transform:uppercase;">
-            Track Shipment
-          </a>
-        </p>
-      </td>
-    </tr>`;
+    <p style="margin:0 0 12px;color:#333333;">
+      Your order <strong>${escapeHtml(orderNumber)}</strong> status has been updated to <strong>${escapeHtml(status)}</strong>${dispatchStage ? ` (${escapeHtml(dispatchStage.replace(/_/g, ' '))})` : ''}.
+    </p>
+    ${
+      carrier || tracking
+        ? `<p style="margin:0 0 12px;font-size:13px;color:#555555;">
+            ${carrier ? `Courier partner: ${escapeHtml(carrier)}<br />` : ''}
+            ${tracking ? `Tracking number (AWB): ${escapeHtml(tracking)}` : ''}
+          </p>`
+        : ''
+    }
+    ${note ? `<p style="margin:0 0 12px;font-size:13px;color:#555555;">Note: ${escapeHtml(note)}</p>` : ''}`;
 
   const text = [
-    `Order Update (${status}) - ${orderNumber}`,
-    `Hello ${payload?.customer_name || 'Customer'},`,
-    `Your order ${orderNumber} status is now: ${status}${dispatchStage ? ` (${dispatchStage.replace(/_/g, ' ')})` : ''}.`,
-    carrier ? `Courier Partner: ${carrier}` : '',
-    tracking ? `Tracking Number (AWB): ${tracking}` : '',
+    `Hi ${payload?.customer_name || 'there'},`,
+    '',
+    `Your order ${orderNumber} status has been updated to ${status}${dispatchStage ? ` (${dispatchStage.replace(/_/g, ' ')})` : ''}.`,
+    carrier ? `Courier partner: ${carrier}` : '',
+    tracking ? `Tracking number (AWB): ${tracking}` : '',
     note ? `Note: ${note}` : '',
-    `Track your shipment: ${trackUrl}`,
+    '',
+    `View your order status and tax invoice: ${trackUrl}`,
+    '',
+    'Best regards,',
+    'KOVA Studio',
+    supportEmail ? `Reply to: ${supportEmail}` : '',
   ]
     .filter(Boolean)
     .join('\n');
 
   return {
-    subject: `Order Update (${status}) - ${orderNumber}`,
+    subject: `Update on your KOVA order ${orderNumber}`,
     html: wrapTransactionalHtml({
-      title: `Order Status: ${status}`,
-      lead: `Hello ${payload?.customer_name || 'Customer'}, here is an update on your KOVA Studio order.`,
+      title: `Update on order ${orderNumber}`,
+      greeting: `Hi ${payload?.customer_name || 'there'},`,
       bodyHtml,
       order: payload,
       env,
@@ -452,36 +386,37 @@ export function buildPaymentReceiptEmail({ orderNumber, paymentId, amountInr, cu
   const trackUrl = orderNumber
     ? buildServerAppUrl(`/track-order?order=${encodeURIComponent(orderNumber)}`, env)
     : buildServerAppUrl('/track-order', env);
+  const supportEmail = resolveSupportEmail({}, env);
 
   const bodyHtml = `
-    <tr>
-      <td style="padding:22px 28px;font-size:13px;line-height:1.6;color:#111111;">
-        <p style="margin:0 0 12px;">Your Razorpay payment of <strong>${escapeHtml(formatINRText(amountInr))}</strong> has been confirmed.</p>
-        <div style="padding:14px;background:#FAF9F6;border:1px solid #E5E5E0;font-size:12px;font-family:monospace;">
-          <div>Order Reference: ${escapeHtml(orderNumber || 'KOVA Studio')}</div>
-          <div style="margin-top:4px;">Payment ID: ${escapeHtml(paymentId || 'Captured')}</div>
-        </div>
-        <p style="margin:20px 0 0;">
-          <a href="${escapeHtml(trackUrl)}" style="display:inline-block;padding:11px 20px;background:#111111;color:#FFFFFF;text-decoration:none;font-family:monospace;font-size:11px;letter-spacing:0.12em;text-transform:uppercase;">
-            View Order Status
-          </a>
-        </p>
-      </td>
-    </tr>`;
+    <p style="margin:0 0 12px;color:#333333;">
+      Your payment of <strong>${escapeHtml(formatINRText(amountInr))}</strong> for order <strong>${escapeHtml(orderNumber || 'KOVA Studio')}</strong> has been confirmed.
+    </p>
+    <p style="margin:0 0 12px;font-size:13px;color:#555555;">
+      Order reference: ${escapeHtml(orderNumber || 'KOVA Studio')}<br />
+      Payment ID: ${escapeHtml(paymentId || 'Captured')}
+    </p>`;
 
   const text = [
-    `Payment Receipt - ${orderNumber || paymentId}`,
-    `Hello ${customerName || 'Customer'},`,
-    `Your Razorpay payment of ${formatINRText(amountInr)} (Payment ID: ${paymentId || 'Captured'}) has been confirmed.`,
-    `Order Reference: ${orderNumber || 'KOVA Studio'}`,
-    `Track order status: ${trackUrl}`,
-  ].join('\n');
+    `Hi ${customerName || 'there'},`,
+    '',
+    `Your payment of ${formatINRText(amountInr)} for order ${orderNumber || 'KOVA Studio'} has been confirmed.`,
+    `Payment ID: ${paymentId || 'Captured'}`,
+    '',
+    `View your order status and tax invoice: ${trackUrl}`,
+    '',
+    'Best regards,',
+    'KOVA Studio',
+    supportEmail ? `Reply to: ${supportEmail}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
 
   return {
-    subject: `Payment Receipt - ${orderNumber || paymentId || 'KOVA Studio'}`,
+    subject: `Payment receipt for order ${orderNumber || paymentId || 'KOVA Studio'}`,
     html: wrapTransactionalHtml({
-      title: 'Payment Receipt',
-      lead: `Thank you, ${customerName || 'Customer'}. Your payment has been verified.`,
+      title: `Payment receipt for ${orderNumber || paymentId || 'order'}`,
+      greeting: `Hi ${customerName || 'there'},`,
       bodyHtml,
       order: { order_number: orderNumber },
       env,
