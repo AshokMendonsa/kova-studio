@@ -119,13 +119,10 @@ export function Navbar() {
             <Link
               to="/account"
               aria-label="Account & Settings"
-              title="Account & Settings"
-              className="inline-flex items-center gap-1.5 px-2.5 py-2 text-[#111111] hover:bg-white border border-transparent hover:border-[#E5E5E0] transition-colors rounded-sm"
+              title={user ? 'Account & Settings' : 'Sign In / Account'}
+              className="p-2 text-[#111111] hover:bg-white border border-transparent hover:border-[#E5E5E0] transition-colors rounded-sm"
             >
               <User className="w-4 h-4" />
-              <span className="hidden xl:inline text-xs font-medium text-[#111111]">
-                {user ? 'Account' : 'Sign In'}
-              </span>
             </Link>
 
             <motion.button
