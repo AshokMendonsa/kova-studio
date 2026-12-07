@@ -130,6 +130,8 @@ export function CheckoutPage() {
   const [copiedTestInfo, setCopiedTestInfo] = useState('');
   const [couponInput, setCouponInput] = useState(appliedCouponCode || '');
   const [couponFeedback, setCouponFeedback] = useState('');
+  const [showMoreMethods, setShowMoreMethods] = useState(false);
+  const [showTestHints, setShowTestHints] = useState(false);
   const [paymentError, setPaymentError] = useState('');
   const [failedPayment, setFailedPayment] = useState(null);
   const [processing, setProcessing] = useState(false);
@@ -181,100 +183,96 @@ export function CheckoutPage() {
   );
 
   const availableMethods = useMemo(() => {
-    const methods = [];
+    const primary = [];
+    const secondary = [];
 
-    if (storeSettings.enable_stripe) {
-      methods.push(
-        {
-          id: 'stripe',
-          label: 'Stripe Checkout (Cards & UPI · Syncs to Stripe)',
-          badge: 'Test Mode',
-          note: stripePubKey
-            ? 'Embedded Stripe Payment Element — Cards & UPI'
-            : 'Hosted Stripe Checkout — Cards & UPI',
-          icon: CreditCard,
-        },
-        {
-          id: 'upi',
-          label: 'UPI · GPay, PhonePe, Paytm (via Stripe)',
-          badge: 'Stripe UPI · Test',
-          note: 'Pays directly via Stripe UPI and records transaction in Stripe Dashboard',
-          icon: QrCode,
-        }
-      );
-    }
+    primary.push({
+      id: 'upi',
+      label: 'UPI (GPay, PhonePe, Paytm)',
+      badge: 'Instant',
+      note: 'Pay directly via any UPI app or VPA ID',
+      icon: QrCode,
+      group: 'primary',
+    });
 
     if (storeSettings.enable_razorpay) {
-      methods.push({
+      primary.push({
         id: 'razorpay',
-        label: 'Razorpay Official Gateway',
-        badge: 'Syncs to RZP Dashboard',
+        label: 'Cards, UPI & Netbanking (Razorpay)',
+        badge: 'Popular',
         note: razorpayKeyId
-          ? 'Official Razorpay Checkout Modal (Test Mode)'
+          ? 'Visa, Mastercard, RuPay, UPI, Wallets & Indian banks'
           : 'Razorpay Gateway (Unavailable until configured)',
         icon: CreditCard,
+        group: 'primary',
       });
     }
 
-    if (!storeSettings.enable_stripe) {
-      methods.push({
-        id: 'upi',
-        label: 'UPI · Mobile QR Scan & Apps',
-        badge: 'Local Demo',
-        note: 'Simulated UPI QR & VPA flow (enable Stripe in Settings to sync)',
-        icon: QrCode,
-      });
-    }
-
-    methods.push(
-      {
-        id: 'card',
-        label: 'Credit / Debit Card (In-Page 3D Secure Demo)',
-        badge: 'Local Demo',
-        note: 'Simulated 3DS card terminal (use Stripe Checkout above to sync to Stripe)',
+    if (storeSettings.enable_stripe) {
+      primary.push({
+        id: 'stripe',
+        label: 'Credit / Debit Card (Stripe)',
+        badge: 'Cards & UPI',
+        note: 'Visa, Mastercard, RuPay & international cards',
         icon: CreditCard,
-      },
-      {
-        id: 'netbanking',
-        label: 'Netbanking (Indian Retail Banks)',
-        badge: 'Local Demo',
-        note: 'Simulated bank portal authorization flow',
-        icon: Landmark,
-      },
-      {
-        id: 'wallet',
-        label: 'Wallets & Pay Later',
-        badge: 'Local Demo',
-        note: 'Simulated digital wallet or BNPL debit',
-        icon: Wallet,
-      }
-    );
-
-    if (totals.totalAmount >= 3000) {
-      methods.push({
-        id: 'emi',
-        label: 'No-Cost EMI',
-        badge: `From ${formatINR(totals.totalAmount / 12)}/mo`,
-        note: '3, 6, 9, or 12 monthly installments at 0% p.a. (Local Demo)',
-        icon: CalendarClock,
+        group: 'primary',
       });
     }
 
     if (storeSettings.enable_cod) {
-      methods.push({
+      primary.push({
         id: 'cod',
-        label: 'Cash on Delivery (COD)',
-        badge: 'Pay at Doorstep',
-        note: 'Pay via cash or doorstep UPI scan upon delivery',
+        label: 'Cash on Delivery',
+        badge: 'Pay at Door',
+        note: 'Pay via cash or doorstep UPI scan on delivery',
         icon: Banknote,
+        group: 'primary',
       });
     }
 
-    return methods;
-  }, [storeSettings, razorpayKeyId, stripePubKey, totals.totalAmount]);
+    secondary.push(
+      {
+        id: 'netbanking',
+        label: 'Netbanking',
+        badge: 'Bank Portal',
+        note: 'Direct online transfer via major Indian banks',
+        icon: Landmark,
+        group: 'more',
+      },
+      {
+        id: 'wallet',
+        label: 'Wallets & Pay Later',
+        badge: 'Digital Wallet',
+        note: 'Paytm Wallet, Amazon Pay & deferred pay',
+        icon: Wallet,
+        group: 'more',
+      },
+      {
+        id: 'card',
+        label: 'Card (3D Secure Express)',
+        badge: 'OTP Flow',
+        note: 'In-page card & 3DS authorization terminal',
+        icon: CreditCard,
+        group: 'more',
+      }
+    );
+
+    if (totals.totalAmount >= 3000) {
+      secondary.push({
+        id: 'emi',
+        label: 'No-Cost EMI',
+        badge: `From ${formatINR(totals.totalAmount / 12)}/mo`,
+        note: '3, 6, 9, or 12 monthly installments at 0% p.a.',
+        icon: CalendarClock,
+        group: 'more',
+      });
+    }
+
+    return [...primary, ...secondary];
+  }, [storeSettings, razorpayKeyId, totals.totalAmount]);
 
   const [paymentMethod, setPaymentMethod] = useState(() =>
-    storeSettings.enable_stripe ? 'stripe' : 'upi'
+    storeSettings.enable_razorpay ? 'razorpay' : storeSettings.enable_stripe ? 'stripe' : 'upi'
   );
 
   const normalizeFailureReason = (raw = '') => {
@@ -1147,16 +1145,14 @@ export function CheckoutPage() {
     processing
       ? 'Connecting to Gateway...'
       : paymentMethod === 'upi'
-      ? storeSettings.enable_stripe
-        ? `Pay via Stripe UPI — ${formatINR(totals.totalAmount)}`
-        : `Scan UPI QR & Pay — ${formatINR(totals.totalAmount)}`
+      ? `Pay with UPI — ${formatINR(totals.totalAmount)}`
       : paymentMethod === 'stripe'
-      ? `Pay via Stripe — ${formatINR(totals.totalAmount)}`
+      ? `Pay by Card — ${formatINR(totals.totalAmount)}`
       : paymentMethod === 'razorpay'
-      ? `Pay via Razorpay — ${formatINR(totals.totalAmount)}`
+      ? `Pay with Razorpay — ${formatINR(totals.totalAmount)}`
       : paymentMethod === 'cod'
-      ? `Complete COD Order — ${formatINR(totals.totalAmount)}`
-      : `Proceed to Pay — ${formatINR(totals.totalAmount)}`;
+      ? `Place COD Order — ${formatINR(totals.totalAmount)}`
+      : `Complete Order — ${formatINR(totals.totalAmount)}`;
 
   const shortCtaLabel =
     processing
@@ -1170,7 +1166,7 @@ export function CheckoutPage() {
       <div className="border-b border-[#E5E5E0] pb-4 sm:pb-6 mb-6 sm:mb-8 flex items-end justify-between">
         <div>
           <p className="font-mono text-[10px] sm:text-[11px] uppercase tracking-[0.16em] text-[#6B6B6B] mb-1">
-            Encrypted Checkout · GST &amp; Multi-Mode Gateways
+            Secure Checkout · GST Invoice Included
           </p>
           <h1 className="text-2xl sm:text-3xl font-semibold">Shipping &amp; Settlement</h1>
         </div>
@@ -1240,9 +1236,9 @@ export function CheckoutPage() {
               <button
                 type="button"
                 onClick={() => setForm((prev) => fillMissingCheckoutFields(prev))}
-                className="px-3 py-1.5 border border-[#E5E5E0] bg-[#F9F8F6] hover:border-[#111111] font-mono text-[10px] uppercase tracking-[0.12em] cursor-pointer"
+                className="px-2.5 py-1 border border-[#E5E5E0] bg-[#FAF9F6] hover:border-[#111111] font-mono text-[10px] uppercase tracking-[0.1em] text-[#6B6B6B] hover:text-[#111111] cursor-pointer"
               >
-                Auto-Fill Test Info
+                Sample Fill
               </button>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -1413,131 +1409,182 @@ export function CheckoutPage() {
           <section
             ref={paymentSectionRef}
             id="payment-method-section"
-            className="bg-white border border-[#E5E5E0] p-6 space-y-4"
+            className="bg-white border border-[#E5E5E0] p-4 sm:p-6 space-y-4"
           >
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-base font-semibold flex items-center gap-2">
                 <CreditCard className="w-4 h-4" /> 3. Payment Method
               </h2>
-              <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#2D4A3E]">
-                All Modes · Test Enabled
+              <span className="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-[0.12em] text-[#2D4A3E]">
+                <Lock className="w-3 h-3" /> 256-Bit SSL Encrypted
               </span>
             </div>
 
             <div className="space-y-2.5">
-              {availableMethods.map((method) => {
-                const Icon = method.icon;
-                const active = paymentMethod === method.id;
-                return (
-                  <label
-                    key={method.id}
-                    className={`flex flex-col sm:flex-row sm:items-start justify-between gap-2 sm:gap-3 p-3.5 sm:p-4 border cursor-pointer transition-colors ${
-                      active
-                        ? 'border-[#111111] bg-[#F9F8F6]'
-                        : 'border-[#E5E5E0] hover:border-[#111111]'
-                    }`}
-                  >
-                    <div className="flex items-start gap-3">
-                      <input
-                        type="radio"
-                        name="payment_method"
-                        checked={active}
-                        onChange={() => setPaymentMethod(method.id)}
-                        className="mt-1"
-                      />
-                      <div>
-                        <p className="font-medium flex items-center gap-2">
-                          <Icon className="w-3.5 h-3.5 text-[#111111]" />
-                          <span>{method.label}</span>
-                        </p>
-                        <p className="font-mono text-[11px] text-[#6B6B6B] mt-0.5">
-                          {method.note}
-                        </p>
+              {availableMethods
+                .filter((m) => m.group === 'primary')
+                .map((method) => {
+                  const Icon = method.icon;
+                  const active = paymentMethod === method.id;
+                  return (
+                    <label
+                      key={method.id}
+                      className={`flex items-start justify-between gap-3 p-3.5 sm:p-4 border cursor-pointer transition-all rounded-sm ${
+                        active
+                          ? 'border-[#111111] bg-[#FAF9F6] ring-1 ring-[#111111]'
+                          : 'border-[#E5E5E0] hover:border-[#111111]'
+                      }`}
+                    >
+                      <div className="flex items-start gap-3 min-w-0">
+                        <input
+                          type="radio"
+                          name="payment_method"
+                          checked={active}
+                          onChange={() => setPaymentMethod(method.id)}
+                          className="mt-1 shrink-0 accent-[#111111]"
+                        />
+                        <div className="min-w-0">
+                          <p className="font-medium text-sm text-[#111111] flex items-center gap-2">
+                            <Icon className="w-4 h-4 text-[#111111] shrink-0" />
+                            <span>{method.label}</span>
+                          </p>
+                          <p className="text-xs text-[#6B6B6B] mt-0.5 leading-snug">
+                            {method.note}
+                          </p>
+                        </div>
                       </div>
-                    </div>
-                    <span className="font-mono text-[10px] uppercase px-2 py-0.5 border border-[#E5E5E0] bg-white shrink-0">
-                      {method.badge}
-                    </span>
-                  </label>
-                );
-              })}
+                      <span
+                        className={`font-mono text-[10px] uppercase px-2 py-0.5 border shrink-0 ${
+                          active
+                            ? 'bg-[#111111] text-white border-[#111111]'
+                            : 'bg-white text-[#6B6B6B] border-[#E5E5E0]'
+                        }`}
+                      >
+                        {method.badge}
+                      </span>
+                    </label>
+                  );
+                })}
+            </div>
+
+            {/* Collapsible Additional Payment Options */}
+            <div className="border border-[#E5E5E0] rounded-sm">
+              <button
+                type="button"
+                onClick={() => setShowMoreMethods((v) => !v)}
+                aria-expanded={showMoreMethods}
+                className="w-full px-3.5 py-2.5 flex items-center justify-between text-left text-xs font-medium text-[#6B6B6B] hover:text-[#111111] hover:bg-[#FAF9F6] cursor-pointer transition-colors"
+              >
+                <span>
+                  More payment options (Netbanking, Wallets{totals.totalAmount >= 3000 ? ', No-Cost EMI' : ''})
+                </span>
+                <span className="font-mono text-[10px] uppercase tracking-[0.1em]">
+                  {showMoreMethods ? 'Hide' : 'Show'}
+                </span>
+              </button>
+
+              {(showMoreMethods ||
+                availableMethods.some((m) => m.group === 'more' && m.id === paymentMethod)) && (
+                <div className="p-3 pt-1 space-y-2 border-t border-[#E5E5E0] bg-[#FAF9F6]/60">
+                  {availableMethods
+                    .filter((m) => m.group === 'more')
+                    .map((method) => {
+                      const Icon = method.icon;
+                      const active = paymentMethod === method.id;
+                      return (
+                        <label
+                          key={method.id}
+                          className={`flex items-start justify-between gap-3 p-3 border cursor-pointer transition-colors rounded-sm ${
+                            active
+                              ? 'border-[#111111] bg-white ring-1 ring-[#111111]'
+                              : 'border-[#E5E5E0] bg-white hover:border-[#111111]'
+                          }`}
+                        >
+                          <div className="flex items-start gap-2.5 min-w-0">
+                            <input
+                              type="radio"
+                              name="payment_method"
+                              checked={active}
+                              onChange={() => setPaymentMethod(method.id)}
+                              className="mt-1 shrink-0 accent-[#111111]"
+                            />
+                            <div className="min-w-0">
+                              <p className="font-medium text-xs text-[#111111] flex items-center gap-1.5">
+                                <Icon className="w-3.5 h-3.5 text-[#111111] shrink-0" />
+                                <span>{method.label}</span>
+                              </p>
+                              <p className="text-[11px] text-[#6B6B6B] mt-0.5">{method.note}</p>
+                            </div>
+                          </div>
+                          <span className="font-mono text-[10px] uppercase px-2 py-0.5 border border-[#E5E5E0] bg-[#FAF9F6] text-[#6B6B6B] shrink-0">
+                            {method.badge}
+                          </span>
+                        </label>
+                      );
+                    })}
+                </div>
+              )}
             </div>
 
             {paymentMethod === 'upi' && (
-              <div className="p-4 bg-[#F9F8F6] border border-[#E5E5E0] space-y-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#6B6B6B]">
-                    Auto-Filled Test UPI ID (VPA)
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setUpiVpa('success@upi')}
-                      className="px-2.5 py-1 border border-[#E5E5E0] bg-white hover:border-[#111111] font-mono text-[10px] uppercase cursor-pointer"
-                    >
-                      Auto-Fill Test UPI
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        navigator.clipboard?.writeText(upiVpa || 'success@upi');
-                        setCopiedTestInfo('upi');
-                        setTimeout(() => setCopiedTestInfo(''), 1800);
-                      }}
-                      className="px-2.5 py-1 border border-[#111111] bg-[#111111] text-white font-mono text-[10px] uppercase cursor-pointer"
-                    >
-                      {copiedTestInfo === 'upi' ? 'Copied' : 'Copy UPI ID'}
-                    </button>
-                  </div>
-                </div>
+              <div className="p-3.5 bg-[#FAF9F6] border border-[#E5E5E0] space-y-2 rounded-sm">
+                <label className="block font-mono text-[10px] uppercase tracking-[0.12em] text-[#6B6B6B]">
+                  Your UPI ID / VPA (Optional)
+                </label>
                 <input
                   type="text"
                   value={upiVpa}
                   onChange={(e) => setUpiVpa(e.target.value)}
-                  placeholder="success@upi"
+                  placeholder="yourname@okicici"
                   className="w-full px-3 py-2 font-mono bg-white border border-[#E5E5E0] focus:outline-none focus:border-[#111111]"
                 />
-                <p className="font-mono text-[10px] text-[#6B6B6B]">
-                  {storeSettings.enable_stripe
-                    ? 'Stripe Test UPI uses success@upi — copied & ready if Stripe asks on checkout.stripe.com.'
-                    : 'Auto-filled into the UPI payment terminal.'}
-                </p>
               </div>
             )}
 
-            {paymentMethod === 'stripe' && (
-              <div className="p-3.5 bg-[#F9F8F6] border border-[#E5E5E0] flex flex-wrap items-center justify-between gap-2 font-mono text-[11px]">
-                <span className="text-[#6B6B6B]">
-                  Test Card: <strong className="text-[#111111]">4242 4242 4242 4242</strong> ·
-                  Test UPI: <strong className="text-[#111111]">success@upi</strong>
-                </span>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      navigator.clipboard?.writeText('4242424242424242');
-                      setCopiedTestInfo('card');
-                      setTimeout(() => setCopiedTestInfo(''), 1800);
-                    }}
-                    className="px-2 py-1 border border-[#E5E5E0] bg-white hover:border-[#111111] text-[10px] uppercase cursor-pointer"
-                  >
-                    {copiedTestInfo === 'card' ? 'Copied Card' : 'Copy Card'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      navigator.clipboard?.writeText('success@upi');
-                      setCopiedTestInfo('upi_s');
-                      setTimeout(() => setCopiedTestInfo(''), 1800);
-                    }}
-                    className="px-2 py-1 border border-[#E5E5E0] bg-white hover:border-[#111111] text-[10px] uppercase cursor-pointer"
-                  >
-                    {copiedTestInfo === 'upi_s' ? 'Copied UPI' : 'Copy UPI'}
-                  </button>
-                </div>
+            {(paymentMethod === 'upi' || paymentMethod === 'stripe') && (
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={() => setShowTestHints((v) => !v)}
+                  className="font-mono text-[10px] uppercase tracking-[0.1em] text-[#6B6B6B] hover:text-[#111111] underline cursor-pointer"
+                >
+                  {showTestHints ? 'Hide test credentials' : 'Using sandbox test mode? Show test card & UPI'}
+                </button>
+                {showTestHints && (
+                  <div className="mt-2 p-3 bg-[#FAF9F6] border border-[#E5E5E0] flex flex-wrap items-center justify-between gap-2 font-mono text-[11px]">
+                    <span className="text-[#6B6B6B]">
+                      Card: <strong className="text-[#111111]">4242 4242 4242 4242</strong> ·
+                      UPI: <strong className="text-[#111111]">success@upi</strong>
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard?.writeText('4242424242424242');
+                          setCopiedTestInfo('card');
+                          setTimeout(() => setCopiedTestInfo(''), 1800);
+                        }}
+                        className="px-2 py-1 border border-[#E5E5E0] bg-white hover:border-[#111111] text-[10px] uppercase cursor-pointer"
+                      >
+                        {copiedTestInfo === 'card' ? 'Copied Card' : 'Copy Card'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setUpiVpa('success@upi');
+                          navigator.clipboard?.writeText('success@upi');
+                          setCopiedTestInfo('upi');
+                          setTimeout(() => setCopiedTestInfo(''), 1800);
+                        }}
+                        className="px-2 py-1 border border-[#E5E5E0] bg-white hover:border-[#111111] text-[10px] uppercase cursor-pointer"
+                      >
+                        {copiedTestInfo === 'upi' ? 'Copied UPI' : 'Use Test UPI'}
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
-
           </section>
         </div>
 
