@@ -5,6 +5,10 @@
       "destination": "/api/orders/send-confirmation?op=track"
     },
     {
+      "source": "/api/orders/send-status",
+      "destination": "/api/orders/send-confirmation?op=status"
+    },
+    {
       "source": "/api/razorpay/transactions",
       "destination": "/api/razorpay/admin?op=transactions"
     },

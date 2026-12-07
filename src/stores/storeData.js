@@ -61,9 +61,40 @@ import {
   syncSimpleUpdate,
   syncSimpleDelete,
   syncActivityLog,
+  getSupabaseAccessToken,
   isUuid,
 } from '../lib/supabaseSync';
 import { isSupabaseConfigured } from '../lib/supabase';
+
+async function notifyOrderStatusEmail(orderObj, storeSettings) {
+  if (storeSettings?.send_order_confirmation_email === false) return;
+  const email = String(orderObj?.customer_email || '').trim();
+  const orderNumber = String(orderObj?.order_number || '').trim();
+  if (!email.includes('@') || !orderNumber) return;
+
+  try {
+    const token = await getSupabaseAccessToken().catch(() => '');
+    await fetch('/api/orders/send-status', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({
+        order_number: orderNumber,
+        customer_email: email,
+        customer_name: orderObj?.customer_name || 'Customer',
+        status: orderObj?.status || 'Updated',
+        dispatch_status: orderObj?.dispatch_status || '',
+        courier_name: orderObj?.courier_name || '',
+        tracking_number: orderObj?.tracking_number || '',
+        delivery_notes: orderObj?.delivery_notes || '',
+      }),
+    });
+  } catch {
+    // Non-blocking status notification
+  }
+}
 
 let activeStoreActor = null;
 export function setStoreActor(user) {
@@ -738,6 +769,7 @@ export const useStoreData = create(
         });
         syncOrderStatus(orderId, ord?.order_number, status);
         syncActivityLog(logEntry);
+        if (ord) notifyOrderStatusEmail({ ...ord, status }, get().storeSettings);
       },
 
       updateOrderDispatch: async (orderId, dispatchPatch) => {
@@ -764,6 +796,7 @@ export const useStoreData = create(
         });
         const res = await syncOrderDispatch(orderId, ord?.order_number, cleanPatch);
         syncActivityLog(logEntry);
+        if (ord) notifyOrderStatusEmail({ ...ord, ...cleanPatch }, get().storeSettings);
         return res;
       },
 

@@ -14,7 +14,11 @@ import {
   reconcileRazorpayPayment,
   refundRazorpayPayment,
 } from './api/_payment-handlers.js';
-import { handleTrackOrder, handleSendOrderConfirmation } from './api/_track-order.js';
+import {
+  handleTrackOrder,
+  handleSendOrderConfirmation,
+  handleSendOrderStatus,
+} from './api/_track-order.js';
 
 function readRawText(req) {
   return new Promise((resolve, reject) => {
@@ -123,6 +127,12 @@ function attachPaymentMiddleware(middlewares, env) {
       if (urlObj.pathname === '/api/orders/send-confirmation' && req.method === 'POST') {
         const body = await readJsonBody(req);
         const result = await handleSendOrderConfirmation({ ...req, body }, env);
+        return sendJson(result.status, result.data);
+      }
+
+      if (urlObj.pathname === '/api/orders/send-status' && req.method === 'POST') {
+        const body = await readJsonBody(req);
+        const result = await handleSendOrderStatus({ ...req, body }, env);
         return sendJson(result.status, result.data);
       }
 

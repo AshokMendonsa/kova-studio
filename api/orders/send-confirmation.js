@@ -1,4 +1,8 @@
-import { handleSendOrderConfirmation, handleTrackOrder } from '../_track-order.js';
+import {
+  handleSendOrderConfirmation,
+  handleSendOrderStatus,
+  handleTrackOrder,
+} from '../_track-order.js';
 
 export default async function handler(req, res) {
   const urlObj = new URL(req.url || '/', 'http://localhost');
@@ -18,6 +22,18 @@ export default async function handler(req, res) {
 
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method Not Allowed' });
+  }
+
+  if (op === 'status') {
+    try {
+      const result = await handleSendOrderStatus(req, process.env);
+      return res.status(result.status).json(result.data);
+    } catch (err) {
+      return res.status(500).json({
+        ok: false,
+        error: err?.message || 'Unable to send order status email.',
+      });
+    }
   }
 
   try {

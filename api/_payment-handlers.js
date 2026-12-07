@@ -1,5 +1,10 @@
 import crypto from 'node:crypto';
-import { buildOrderEmailHtml, sendTransactionalEmail } from './_mailer.js';
+import {
+  buildOrderEmailHtml,
+  buildOrderEmailText,
+  buildPaymentReceiptEmail,
+  sendTransactionalEmail,
+} from './_mailer.js';
 import { buildServerAppUrl, getServerAppUrl } from './_app-url.js';
 import { buildSupabaseServiceHeaders } from './_supabase.js';
 import {
@@ -781,9 +786,9 @@ async function confirmPaidOrderIdempotent({
       const mailRes = await sendTransactionalEmail(
         {
           to: recipient,
-          subject: `KOVA Studio Order Confirmed · ${emailPayload.order_number || paymentId}`,
+          subject: `Order Confirmation - ${emailPayload.order_number || paymentId}`,
           html: buildOrderEmailHtml(emailPayload, env),
-          text: `Your Razorpay payment (ID: ${paymentId}) of INR ${amountMajor.toLocaleString('en-IN')} is verified and Order ${emailPayload.order_number} is confirmed.`,
+          text: buildOrderEmailText(emailPayload, env),
         },
         env
       );
@@ -1455,13 +1460,23 @@ export async function handleRazorpayWebhook(
     storeSettings?.send_payment_receipt_email !== false
   ) {
     try {
-      const amountInr = (Number(paymentEntity?.amount || orderEntity?.amount || 0) / 100).toLocaleString('en-IN');
-      const accountUrl = buildServerAppUrl('/account', env);
+      const amountMajor = Number(paymentEntity?.amount || orderEntity?.amount || 0) / 100;
+      const receipt = buildPaymentReceiptEmail(
+        {
+          orderNumber,
+          paymentId: paymentEntity?.id || 'Captured',
+          amountInr: amountMajor,
+          customerName:
+            order?.customer_name || paymentEntity?.notes?.customer_name || 'Customer',
+        },
+        env
+      );
       const mailResult = await sendTransactionalEmail(
         {
           to: recipientEmail,
-          subject: `KOVA Payment Receipt${orderNumber ? ` · ${orderNumber}` : ''}`,
-          html: `<p>Your Razorpay payment of <strong>&#8377;${amountInr}</strong> (ID: ${paymentEntity?.id || 'Captured'}) has been confirmed.</p><p>Order Reference: <strong>${orderNumber || 'KOVA Studio Checkout'}</strong></p><p><a href="${accountUrl}">View Order Status</a></p>`,
+          subject: receipt.subject,
+          html: receipt.html,
+          text: receipt.text,
         },
         env
       );

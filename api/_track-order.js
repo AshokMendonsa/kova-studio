@@ -1,4 +1,9 @@
-import { buildOrderEmailHtml, sendTransactionalEmail } from './_mailer.js';
+import {
+  buildOrderEmailHtml,
+  buildOrderEmailText,
+  buildOrderStatusEmail,
+  sendTransactionalEmail,
+} from './_mailer.js';
 import { buildSupabaseServiceHeaders } from './_supabase.js';
 
 function getSb(env = process.env) {
@@ -208,9 +213,51 @@ export async function handleSendOrderConfirmation(req, env = process.env) {
   const result = await sendTransactionalEmail(
     {
       to: email,
-      subject: `KOVA Studio Order Confirmed · ${orderNumber}`,
+      subject: `Order Confirmation - ${orderNumber}`,
       html: buildOrderEmailHtml(order, env),
-      text: `Thank you for ordering from KOVA Studio. Order ${orderNumber} (Total INR ${Number(order.total_amount || 0).toLocaleString('en-IN')}) has been confirmed.`,
+      text: buildOrderEmailText(order, env),
+    },
+    env
+  );
+
+  return {
+    status: 200,
+    data: {
+      ok: result.ok,
+      provider: result.provider,
+      messageId: result.messageId || null,
+      error: result.error || null,
+    },
+  };
+}
+
+export async function handleSendOrderStatus(req, env = process.env) {
+  const payload = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {};
+  const email = String(payload.customer_email || payload.to || '').trim();
+  const orderNumber = String(payload.order_number || '').trim();
+
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return { status: 400, data: { ok: false, error: 'Valid customer_email is required.' } };
+  }
+  if (!orderNumber) {
+    return { status: 400, data: { ok: false, error: 'order_number is required.' } };
+  }
+
+  const sb = getSb(env);
+  if (sb.url && sb.serviceKey) {
+    const caller = await resolveAuthUser(sb, req);
+    if (!caller || (caller.role !== 'admin' && caller.role !== 'staff') || caller.is_active === false) {
+      return { status: 403, data: { ok: false, error: 'Staff or Admin session required to send status emails.' } };
+    }
+  }
+
+  const msg = buildOrderStatusEmail(payload, env);
+  const result = await sendTransactionalEmail(
+    {
+      to: email,
+      subject: msg.subject,
+      html: msg.html,
+      text: msg.text,
     },
     env
   );
