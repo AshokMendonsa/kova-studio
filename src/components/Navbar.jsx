@@ -84,6 +84,8 @@ export function Navbar() {
             {user?.role === 'admin' && (
               <Link
                 to="/admin"
+                onMouseEnter={() => prefetchRoute('/admin')}
+                onTouchStart={() => prefetchRoute('/admin')}
                 className="hidden sm:inline-block font-mono text-[10px] uppercase tracking-[0.14em] px-2.5 py-1 border border-[#E5E5E0] bg-white hover:border-[#111111] transition-colors"
               >
                 Admin
@@ -92,6 +94,8 @@ export function Navbar() {
             {(user?.role === 'staff' || user?.role === 'admin') && (
               <Link
                 to="/staff"
+                onMouseEnter={() => prefetchRoute('/staff')}
+                onTouchStart={() => prefetchRoute('/staff')}
                 className="hidden sm:inline-block font-mono text-[10px] uppercase tracking-[0.14em] px-2.5 py-1 border border-[#E5E5E0] bg-white hover:border-[#111111] transition-colors"
               >
                 Staff

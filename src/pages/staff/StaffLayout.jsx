@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { KovaLogo } from '../../components/KovaLogo';
 import { ThemeToggle } from '../../components/ThemeToggle';
+import { prefetchRoute } from '../../utils/prefetch';
 import { useAuthStore } from '../../stores/authStore';
 import { useStoreData } from '../../stores/storeData';
 
@@ -218,6 +219,8 @@ export function StaffLayout() {
             {user?.role === 'admin' && (
               <Link
                 to="/admin"
+                onMouseEnter={() => prefetchRoute('/admin')}
+                onTouchStart={() => prefetchRoute('/admin')}
                 className="flex-1 text-center py-2 border border-[#E5E5E0] hover:border-[#111111]"
               >
                 Admin

@@ -4,6 +4,13 @@ const routeImporters = [
   { match: /^\/checkout/, load: () => import('../pages/storefront/CheckoutPage') },
   { match: /^\/account/, load: () => import('../pages/storefront/AccountPage') },
   { match: /^\/track-order/, load: () => import('../pages/storefront/TrackOrderPage') },
+  { match: /^\/admin/, load: () => import('../pages/admin/AdminLayout') },
+  { match: /^\/admin\/?$/, load: () => import('../pages/admin/AdminOverview') },
+  { match: /^\/admin\/payments/, load: () => import('../pages/admin/AdminPayments') },
+  { match: /^\/admin\/orders/, load: () => import('../pages/admin/AdminOrders') },
+  { match: /^\/staff\/login/, load: () => import('../pages/staff/StaffLoginPage') },
+  { match: /^\/staff/, load: () => import('../pages/staff/StaffLayout') },
+  { match: /^\/staff\/?$/, load: () => import('../pages/staff/StaffDashboard') },
 ];
 
 const warmed = new Set();

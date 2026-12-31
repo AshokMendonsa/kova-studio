@@ -1,41 +1,43 @@
-import React, { Suspense, lazy, useEffect } from 'react';
+import React, { Suspense, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { StorefrontLayout } from './components/StorefrontLayout';
 import { ProtectedRoute } from './components/ProtectedRoute';
+import { RouteErrorBoundary } from './components/RouteErrorBoundary';
 import { PageLoader, TopProgressBar, BuildUpdateBanner } from './components/PageLoader';
+import { lazyWithRetry } from './utils/lazyWithRetry';
 import { useAuthStore } from './stores/authStore';
 import { useStoreData } from './stores/storeData';
 import { warmStorefrontRoutes } from './utils/prefetch';
 
 import { HomePage } from './pages/storefront/HomePage';
-const ShopPage = lazy(() => import('./pages/storefront/ShopPage'));
-const ProductDetailPage = lazy(() => import('./pages/storefront/ProductDetailPage'));
-const CheckoutPage = lazy(() => import('./pages/storefront/CheckoutPage'));
-const AccountPage = lazy(() => import('./pages/storefront/AccountPage'));
-const TrackOrderPage = lazy(() => import('./pages/storefront/TrackOrderPage'));
+const ShopPage = lazyWithRetry(() => import('./pages/storefront/ShopPage'));
+const ProductDetailPage = lazyWithRetry(() => import('./pages/storefront/ProductDetailPage'));
+const CheckoutPage = lazyWithRetry(() => import('./pages/storefront/CheckoutPage'));
+const AccountPage = lazyWithRetry(() => import('./pages/storefront/AccountPage'));
+const TrackOrderPage = lazyWithRetry(() => import('./pages/storefront/TrackOrderPage'));
 
-const AdminLayout = lazy(() => import('./pages/admin/AdminLayout'));
-const AdminOverview = lazy(() => import('./pages/admin/AdminOverview'));
-const AdminProducts = lazy(() => import('./pages/admin/AdminProducts'));
-const AdminCategories = lazy(() => import('./pages/admin/AdminCategories'));
-const AdminDealers = lazy(() => import('./pages/admin/AdminDealers'));
-const AdminOrders = lazy(() => import('./pages/admin/AdminOrders'));
-const AdminPayments = lazy(() => import('./pages/admin/AdminPayments'));
-const AdminUsers = lazy(() => import('./pages/admin/AdminUsers'));
-const AdminContent = lazy(() => import('./pages/admin/AdminContent'));
-const AdminActivity = lazy(() => import('./pages/admin/AdminActivity'));
-const AdminSettings = lazy(() => import('./pages/admin/AdminSettings'));
+const AdminLayout = lazyWithRetry(() => import('./pages/admin/AdminLayout'));
+const AdminOverview = lazyWithRetry(() => import('./pages/admin/AdminOverview'));
+const AdminProducts = lazyWithRetry(() => import('./pages/admin/AdminProducts'));
+const AdminCategories = lazyWithRetry(() => import('./pages/admin/AdminCategories'));
+const AdminDealers = lazyWithRetry(() => import('./pages/admin/AdminDealers'));
+const AdminOrders = lazyWithRetry(() => import('./pages/admin/AdminOrders'));
+const AdminPayments = lazyWithRetry(() => import('./pages/admin/AdminPayments'));
+const AdminUsers = lazyWithRetry(() => import('./pages/admin/AdminUsers'));
+const AdminContent = lazyWithRetry(() => import('./pages/admin/AdminContent'));
+const AdminActivity = lazyWithRetry(() => import('./pages/admin/AdminActivity'));
+const AdminSettings = lazyWithRetry(() => import('./pages/admin/AdminSettings'));
 
-const StaffLayout = lazy(() => import('./pages/staff/StaffLayout'));
-const StaffLoginPage = lazy(() => import('./pages/staff/StaffLoginPage'));
-const StaffDashboard = lazy(() => import('./pages/staff/StaffDashboard'));
-const StaffOrders = lazy(() => import('./pages/staff/StaffOrders'));
-const StaffInventory = lazy(() => import('./pages/staff/StaffInventory'));
-const StaffCustomers = lazy(() => import('./pages/staff/StaffCustomers'));
-const StaffCoupons = lazy(() => import('./pages/staff/StaffCoupons'));
-const StaffTasks = lazy(() => import('./pages/staff/StaffTasks'));
-const StaffReports = lazy(() => import('./pages/staff/StaffReports'));
-const StaffProfile = lazy(() => import('./pages/staff/StaffProfile'));
+const StaffLayout = lazyWithRetry(() => import('./pages/staff/StaffLayout'));
+const StaffLoginPage = lazyWithRetry(() => import('./pages/staff/StaffLoginPage'));
+const StaffDashboard = lazyWithRetry(() => import('./pages/staff/StaffDashboard'));
+const StaffOrders = lazyWithRetry(() => import('./pages/staff/StaffOrders'));
+const StaffInventory = lazyWithRetry(() => import('./pages/staff/StaffInventory'));
+const StaffCustomers = lazyWithRetry(() => import('./pages/staff/StaffCustomers'));
+const StaffCoupons = lazyWithRetry(() => import('./pages/staff/StaffCoupons'));
+const StaffTasks = lazyWithRetry(() => import('./pages/staff/StaffTasks'));
+const StaffReports = lazyWithRetry(() => import('./pages/staff/StaffReports'));
+const StaffProfile = lazyWithRetry(() => import('./pages/staff/StaffProfile'));
 
 export function App() {
   const initAuth = useAuthStore((s) => s.initAuth);
@@ -57,8 +59,9 @@ export function App() {
     <BrowserRouter>
       <TopProgressBar />
       <BuildUpdateBanner />
-      <Suspense fallback={<PageLoader />}>
-        <Routes>
+      <RouteErrorBoundary>
+        <Suspense fallback={<PageLoader />}>
+          <Routes>
           {/* Customer Storefront */}
           <Route element={<StorefrontLayout />}>
             <Route path="/" element={<HomePage />} />
@@ -155,8 +158,9 @@ export function App() {
 
           {/* Fallback */}
           <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </Suspense>
+          </Routes>
+        </Suspense>
+      </RouteErrorBoundary>
     </BrowserRouter>
   );
 }
