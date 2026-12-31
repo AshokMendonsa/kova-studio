@@ -3,6 +3,7 @@ import {
   buildOrderEmailHtml,
   buildOrderEmailText,
   buildPaymentReceiptEmail,
+  buildRefundEmail,
   sendTransactionalEmail,
 } from './_mailer.js';
 import { buildServerAppUrl, getServerAppUrl } from './_app-url.js';
@@ -2021,13 +2022,54 @@ export async function refundRazorpayPayment(body, env = process.env, req = null)
     }).catch(() => {});
   }
 
+  // Send refund confirmation email automatically to the customer
+  const customerEmail =
+    order?.customer_email ||
+    rzpPayment?.email ||
+    rzpPayment?.notes?.customer_email ||
+    '';
+  let emailSent = false;
+  let emailError = null;
+  if (customerEmail && customerEmail.includes('@')) {
+    try {
+      const msg = buildRefundEmail(
+        {
+          orderNumber: order?.order_number || rzpPayment?.notes?.order_number || '',
+          invoiceNumber: order?.invoice_number || rzpPayment?.notes?.invoice_number || '',
+          paymentId,
+          refundId: refJson.id || '',
+          refundAmountInr: refundedMajor,
+          totalRefundedInr: totalRefundedMajor,
+          orderTotalInr: Number(rzpPayment.amount || 0) / 100,
+          isFullRefund: isFull,
+          reason: String(reason),
+          customerName: order?.customer_name || rzpPayment?.notes?.customer_name || 'Customer',
+          seller: order?.seller_snapshot || {},
+        },
+        env
+      );
+      const emailRes = await sendTransactionalEmail(
+        { to: customerEmail, subject: msg.subject, html: msg.html, text: msg.text },
+        env
+      );
+      emailSent = Boolean(emailRes?.ok);
+      emailError = emailRes?.error || null;
+    } catch (err) {
+      emailError = err?.message || 'Failed to send refund email.';
+    }
+  }
+
   return {
     status: 200,
     data: {
       ok: true,
       refund: refJson,
       isFullRefund: isFull,
+      refundedAmountInr: refundedMajor,
       totalRefundedInr: totalRefundedMajor,
+      customer_email: customerEmail || null,
+      email_sent: emailSent,
+      email_error: emailError,
     },
   };
 }

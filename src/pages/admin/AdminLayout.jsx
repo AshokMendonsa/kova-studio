@@ -18,6 +18,7 @@ import {
   LogOut,
 } from 'lucide-react';
 import { KovaLogo } from '../../components/KovaLogo';
+import { ThemeToggle } from '../../components/ThemeToggle';
 import { useAuthStore } from '../../stores/authStore';
 import { useStoreData } from '../../stores/storeData';
 
@@ -65,7 +66,8 @@ export function AdminLayout() {
             Admin
           </span>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2">
+          <ThemeToggle />
           <Link
             to="/"
             className="inline-flex items-center gap-1 text-xs font-mono uppercase tracking-[0.12em] text-[#6B6B6B] hover:text-[#111111]"
@@ -97,6 +99,7 @@ export function AdminLayout() {
                 KOVA Admin
               </span>
             </Link>
+            <ThemeToggle />
           </div>
 
           <nav className="p-4 space-y-1">

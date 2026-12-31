@@ -1,7 +1,9 @@
-import {
+﻿import {
   buildOrderEmailHtml,
   buildOrderEmailText,
   buildOrderStatusEmail,
+  buildPaymentReceiptEmail,
+  buildRefundEmail,
   sendTransactionalEmail,
 } from './_mailer.js';
 import { buildSupabaseServiceHeaders } from './_supabase.js';
@@ -291,6 +293,213 @@ export async function handleSendOrderStatus(req, env = process.env) {
       provider: result.provider,
       messageId: result.messageId || null,
       error: result.error || null,
+    },
+  };
+}
+
+export async function handleSendPaymentReceipt(req, env = process.env) {
+  const payload = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {};
+  const email = String(payload.customer_email || payload.to || '').trim();
+  const orderNumber = String(payload.order_number || '').trim();
+
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return { status: 400, data: { ok: false, error: 'Valid customer_email is required.' } };
+  }
+
+  const sb = getSb(env);
+  if (sb.url && sb.serviceKey) {
+    const caller = await resolveAuthUser(sb, req);
+    if (!caller || (caller.role !== 'admin' && caller.role !== 'staff') || caller.is_active === false) {
+      return { status: 403, data: { ok: false, error: 'Staff or Admin session required to send payment receipts.' } };
+    }
+  }
+
+  const msg = buildPaymentReceiptEmail(
+    {
+      orderNumber: orderNumber || 'KOVA-TEST',
+      paymentId: payload.payment_id || payload.payment_reference || 'pay_captured',
+      amountInr: Number(payload.total_amount ?? payload.amountInr ?? 0),
+      customerName: payload.customer_name || 'Customer',
+    },
+    env
+  );
+  const result = await sendTransactionalEmail(
+    { to: email, subject: msg.subject, html: msg.html, text: msg.text },
+    env
+  );
+
+  return {
+    status: result.ok ? 200 : 500,
+    data: {
+      ok: result.ok,
+      provider: result.provider,
+      messageId: result.messageId || null,
+      error: result.error || null,
+    },
+  };
+}
+
+export async function handleSendRefundEmail(req, env = process.env) {
+  const payload = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {};
+  const email = String(payload.customer_email || payload.to || '').trim();
+
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return { status: 400, data: { ok: false, error: 'Valid customer_email is required.' } };
+  }
+
+  const sb = getSb(env);
+  if (sb.url && sb.serviceKey) {
+    const caller = await resolveAuthUser(sb, req);
+    if (!caller || caller.role !== 'admin' || caller.is_active === false) {
+      return { status: 403, data: { ok: false, error: 'Admin session required to send refund emails.' } };
+    }
+  }
+
+  const msg = buildRefundEmail(
+    {
+      orderNumber: payload.order_number || 'KOVA-TEST-REFUND',
+      invoiceNumber: payload.invoice_number || '',
+      paymentId: payload.payment_id || payload.payment_reference || '',
+      refundId: payload.refund_id || `rfnd_test_${Date.now().toString().slice(-6)}`,
+      refundAmountInr: Number(payload.refund_amount ?? payload.amountInr ?? payload.total_amount ?? 0),
+      totalRefundedInr: Number(payload.total_refunded ?? payload.refund_amount ?? payload.amountInr ?? 0),
+      orderTotalInr: Number(payload.total_amount ?? payload.orderTotalInr ?? payload.refund_amount ?? 0),
+      isFullRefund: payload.is_full_refund !== false,
+      reason: payload.reason || 'Customer refund test notification',
+      customerName: payload.customer_name || 'Customer',
+    },
+    env
+  );
+  const result = await sendTransactionalEmail(
+    { to: email, subject: msg.subject, html: msg.html, text: msg.text },
+    env
+  );
+
+  return {
+    status: result.ok ? 200 : 500,
+    data: {
+      ok: result.ok,
+      provider: result.provider,
+      messageId: result.messageId || null,
+      error: result.error || null,
+    },
+  };
+}
+
+export async function handleSendEmailTestSuite(req, env = process.env) {
+  const payload = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {};
+  const email = String(payload.to || payload.customer_email || '').trim();
+  const type = String(payload.type || 'all').trim().toLowerCase();
+
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return { status: 400, data: { ok: false, error: 'Valid recipient email is required.' } };
+  }
+
+  const sb = getSb(env);
+  if (sb.url && sb.serviceKey) {
+    const caller = await resolveAuthUser(sb, req);
+    if (!caller || caller.role !== 'admin' || caller.is_active === false) {
+      return { status: 403, data: { ok: false, error: 'Admin session required to run email tests.' } };
+    }
+  }
+
+  const sampleOrder = {
+    order_number: payload.order_number || 'KOVA-TEST-2026-001',
+    invoice_number: payload.invoice_number || 'INV/KV/26-27/TEST-01',
+    customer_name: payload.customer_name || 'KOVA Demo Tester',
+    customer_email: email,
+    payment_method: 'razorpay',
+    payment_status: 'paid',
+    subtotal: 4999,
+    discount_amount: 0,
+    cgst_amount: 381.27,
+    sgst_amount: 381.27,
+    igst_amount: 0,
+    shipping_fee: 0,
+    total_amount: 4999,
+    status: 'Shipped',
+    courier_name: 'BlueDart Express',
+    tracking_number: 'BD998877665IN',
+    delivery_notes: 'Test dispatch notification from KOVA Admin Email Center.',
+    items: [
+      {
+        product_name: 'Monolith GaN 100W Charger',
+        variant_name: 'Matte Obsidian',
+        quantity: 1,
+        unit_price: 4999,
+        line_total: 4999,
+      },
+    ],
+  };
+
+  const results = {};
+  const want = (k) => type === 'all' || type === k;
+
+  if (want('confirmation')) {
+    results.confirmation = await sendTransactionalEmail(
+      {
+        to: email,
+        subject: `[TEST] Your KOVA order ${sampleOrder.order_number}`,
+        html: buildOrderEmailHtml(sampleOrder, env),
+        text: buildOrderEmailText(sampleOrder, env),
+      },
+      env
+    );
+  }
+  if (want('payment')) {
+    const msg = buildPaymentReceiptEmail(
+      {
+        orderNumber: sampleOrder.order_number,
+        paymentId: 'pay_TEST_CAPTURED',
+        amountInr: sampleOrder.total_amount,
+        customerName: sampleOrder.customer_name,
+      },
+      env
+    );
+    results.payment = await sendTransactionalEmail(
+      { to: email, subject: `[TEST] ${msg.subject}`, html: msg.html, text: msg.text },
+      env
+    );
+  }
+  if (want('status')) {
+    const msg = buildOrderStatusEmail(sampleOrder, env);
+    results.status = await sendTransactionalEmail(
+      { to: email, subject: `[TEST] ${msg.subject}`, html: msg.html, text: msg.text },
+      env
+    );
+  }
+  if (want('refund')) {
+    const msg = buildRefundEmail(
+      {
+        orderNumber: sampleOrder.order_number,
+        invoiceNumber: sampleOrder.invoice_number,
+        paymentId: 'pay_TEST_CAPTURED',
+        refundId: `rfnd_TEST_${Date.now().toString().slice(-6)}`,
+        refundAmountInr: sampleOrder.total_amount,
+        totalRefundedInr: sampleOrder.total_amount,
+        orderTotalInr: sampleOrder.total_amount,
+        isFullRefund: true,
+        reason: payload.reason || 'Test refund email triggered from KOVA Admin.',
+        customerName: sampleOrder.customer_name,
+      },
+      env
+    );
+    results.refund = await sendTransactionalEmail(
+      { to: email, subject: `[TEST] ${msg.subject}`, html: msg.html, text: msg.text },
+      env
+    );
+  }
+
+  const sentCount = Object.values(results).filter((r) => r?.ok).length;
+  const totalCount = Object.keys(results).length;
+
+  return {
+    status: sentCount > 0 ? 200 : 500,
+    data: {
+      ok: sentCount === totalCount && totalCount > 0,
+      sent: sentCount,
+      total: totalCount,
+      results,
     },
   };
 }

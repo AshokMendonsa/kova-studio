@@ -1,6 +1,9 @@
 import {
+  handleSendEmailTestSuite,
   handleSendOrderConfirmation,
   handleSendOrderStatus,
+  handleSendPaymentReceipt,
+  handleSendRefundEmail,
   handleTrackOrder,
 } from '../_track-order.js';
 
@@ -32,6 +35,42 @@ export default async function handler(req, res) {
       return res.status(500).json({
         ok: false,
         error: err?.message || 'Unable to send order status email.',
+      });
+    }
+  }
+
+  if (op === 'payment') {
+    try {
+      const result = await handleSendPaymentReceipt(req, process.env);
+      return res.status(result.status).json(result.data);
+    } catch (err) {
+      return res.status(500).json({
+        ok: false,
+        error: err?.message || 'Unable to send payment receipt email.',
+      });
+    }
+  }
+
+  if (op === 'refund') {
+    try {
+      const result = await handleSendRefundEmail(req, process.env);
+      return res.status(result.status).json(result.data);
+    } catch (err) {
+      return res.status(500).json({
+        ok: false,
+        error: err?.message || 'Unable to send refund email.',
+      });
+    }
+  }
+
+  if (op === 'test-suite') {
+    try {
+      const result = await handleSendEmailTestSuite(req, process.env);
+      return res.status(result.status).json(result.data);
+    } catch (err) {
+      return res.status(500).json({
+        ok: false,
+        error: err?.message || 'Unable to run email test suite.',
       });
     }
   }

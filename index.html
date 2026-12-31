@@ -11,6 +11,18 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=3" />
     <link rel="apple-touch-icon" href="/favicon.svg?v=3" />
     <meta name="theme-color" content="#111111" />
+    <script>
+      (function () {
+        try {
+          if (localStorage.getItem('kova-theme') === 'dark') {
+            document.documentElement.classList.add('dark');
+            document.documentElement.dataset.theme = 'dark';
+            var m = document.querySelector('meta[name="theme-color"]');
+            if (m) m.setAttribute('content', '#0F0F0E');
+          }
+        } catch (e) {}
+      })();
+    </script>
     <link rel="preconnect" href="https://images.unsplash.com" crossorigin />
     <link rel="dns-prefetch" href="https://images.unsplash.com" />
     <link rel="dns-prefetch" href="https://checkout.razorpay.com" />

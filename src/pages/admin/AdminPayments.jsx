@@ -11,6 +11,7 @@ import {
   Clock,
   AlertCircle,
   Settings,
+  Mail,
 } from 'lucide-react';
 import { useStoreData } from '../../stores/storeData';
 import { formatINR } from '../../utils/commerce';
@@ -115,6 +116,47 @@ export function AdminPayments() {
   const [refundAmount, setRefundAmount] = useState('');
   const [refundReason, setRefundReason] = useState('Customer refund requested');
   const [refundSubmitting, setRefundSubmitting] = useState(false);
+  const [refundModalError, setRefundModalError] = useState('');
+
+  const [testEmailTo, setTestEmailTo] = useState('');
+  const [emailTestBusy, setEmailTestBusy] = useState('');
+  const [emailTestNotice, setEmailTestNotice] = useState('');
+
+  const handleSendTestEmail = async (type = 'all') => {
+    const recipient = String(testEmailTo || storeSettings.support_email || '').trim();
+    if (!recipient || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(recipient)) {
+      setEmailTestNotice('Enter a valid recipient email address first.');
+      return;
+    }
+    setEmailTestBusy(type);
+    setEmailTestNotice('');
+    try {
+      const token = await getSupabaseAccessToken();
+      const resp = await fetch('/api/orders/send-test-suite', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ to: recipient, type }),
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data.ok) {
+        const failed = Object.entries(data.results || {})
+          .filter(([, r]) => !r?.ok)
+          .map(([k, r]) => `${k}: ${r?.error || 'failed'}`)
+          .join('; ');
+        throw new Error(failed || data.error || 'Email delivery failed.');
+      }
+      setEmailTestNotice(
+        `Sent ${data.sent}/${data.total} email${data.total === 1 ? '' : 's'} (${type.toUpperCase()}) to ${recipient}.`
+      );
+    } catch (err) {
+      setEmailTestNotice(`Email error: ${err.message}`);
+    } finally {
+      setEmailTestBusy('');
+    }
+  };
 
   const fetchRazorpayLedger = useCallback(async () => {
     setRzpLoading(true);
@@ -164,6 +206,13 @@ export function AdminPayments() {
   const handleSubmitRefund = async (e) => {
     e.preventDefault();
     if (!refundTarget?.paymentId) return;
+    setRefundModalError('');
+    const maxAmt = Number(refundTarget.maxInr || 0);
+    const parsedAmt = refundAmount.trim() === '' ? undefined : Number(refundAmount);
+    if (parsedAmt !== undefined && (!Number.isFinite(parsedAmt) || parsedAmt < 1 || parsedAmt > maxAmt)) {
+      setRefundModalError(`Enter an amount between ₹1 and ${formatINR(maxAmt)} (or leave blank for full refund).`);
+      return;
+    }
     setRefundSubmitting(true);
     setActionNotice('');
     try {
@@ -176,8 +225,8 @@ export function AdminPayments() {
         },
         body: JSON.stringify({
           paymentId: refundTarget.paymentId,
-          amountInr: refundAmount ? Number(refundAmount) : undefined,
-          reason: refundReason,
+          amountInr: parsedAmt,
+          reason: refundReason.trim() || 'Customer refund requested',
         }),
       });
       const data = await resp.json();
@@ -189,13 +238,21 @@ export function AdminPayments() {
           data.isFullRefund
         );
       }
+      const mailNote = data.email_sent
+        ? ` · Refund email sent to ${data.customer_email}`
+        : data.email_error
+        ? ` · Email failed: ${data.email_error}`
+        : '';
       setActionNotice(
-        `Refund processed (${data.refund?.id || 'Success'}) — INR ${data.totalRefundedInr}.`
+        `Refund processed (${data.refund?.id || 'Success'}) — INR ${data.refundedAmountInr ?? data.totalRefundedInr}${mailNote}.`
       );
       setRefundTarget(null);
       setRefundAmount('');
+      setRefundModalError('');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
       fetchRazorpayLedger();
     } catch (err) {
+      setRefundModalError(err.message || 'Refund failed.');
       setActionNotice(`Refund error: ${err.message}`);
     } finally {
       setRefundSubmitting(false);
@@ -498,6 +555,65 @@ export function AdminPayments() {
             </strong>
           </span>
         </div>
+      </div>
+
+      {/* Admin Email Center (Test Confirmation, Payment, Status & Refund Emails) */}
+      <div className="bg-white border border-[#E5E5E0] p-4 sm:p-5 space-y-3 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Mail className="w-4 h-4 text-[#2D4A3E]" />
+            <h2 className="font-semibold text-sm">Transactional Email Center</h2>
+            <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-[#6B6B6B]">
+              · Order · Payment · Dispatch · Refund
+            </span>
+          </div>
+          <span className="font-mono text-[10px] text-[#6B6B6B]">
+            Automatic on checkout &amp; refund — test any template below
+          </span>
+        </div>
+        <div className="flex flex-col sm:flex-row gap-2">
+          <input
+            type="email"
+            value={testEmailTo}
+            onChange={(e) => setTestEmailTo(e.target.value)}
+            placeholder="Recipient email (e.g. your Gmail)"
+            className="flex-1 px-3 py-2 font-mono text-xs border border-[#E5E5E0] focus:outline-none focus:border-[#111111]"
+          />
+          <div className="flex flex-wrap gap-1.5">
+            {[
+              { id: 'refund', label: 'Test Refund' },
+              { id: 'payment', label: 'Test Payment' },
+              { id: 'status', label: 'Test Status' },
+              { id: 'confirmation', label: 'Test Order' },
+              { id: 'all', label: 'Send All 4' },
+            ].map((btn) => (
+              <button
+                key={btn.id}
+                type="button"
+                disabled={Boolean(emailTestBusy)}
+                onClick={() => handleSendTestEmail(btn.id)}
+                className={`px-3 py-2 font-mono text-[10px] uppercase tracking-[0.1em] border cursor-pointer disabled:opacity-50 ${
+                  btn.id === 'all'
+                    ? 'bg-[#111111] text-white border-[#111111] hover:bg-[#2A2A2A]'
+                    : 'bg-[#FAF9F6] text-[#111111] border-[#E5E5E0] hover:border-[#111111]'
+                }`}
+              >
+                {emailTestBusy === btn.id ? 'Sending...' : btn.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        {emailTestNotice && (
+          <p
+            className={`font-mono text-[11px] ${
+              emailTestNotice.startsWith('Email error') || emailTestNotice.startsWith('Enter a valid')
+                ? 'text-red-700'
+                : 'text-[#2D4A3E]'
+            }`}
+          >
+            {emailTestNotice}
+          </p>
+        )}
       </div>
 
       {/* TAB 1: ALL PAYMENTS & TRANSACTION HISTORY */}
@@ -1088,7 +1204,10 @@ export function AdminPayments() {
       {refundTarget && (
         <div
           className="fixed inset-0 z-50 bg-[#111111]/45 flex items-center justify-center p-4"
-          onClick={() => setRefundTarget(null)}
+          onClick={() => {
+            setRefundTarget(null);
+            setRefundModalError('');
+          }}
         >
           <form
             onSubmit={handleSubmitRefund}
@@ -1100,18 +1219,38 @@ export function AdminPayments() {
               Payment: {refundTarget.paymentId}{' '}
               {refundTarget.orderNumber ? `· ${refundTarget.orderNumber}` : ''}
             </p>
+            {refundModalError && (
+              <div className="p-2.5 bg-red-50 border border-red-200 text-red-700 font-mono text-[11px]">
+                {refundModalError}
+              </div>
+            )}
             <div>
-              <label className="block font-mono uppercase tracking-[0.12em] text-[#6B6B6B] mb-1">
-                Refund Amount INR (leave blank for full {formatINR(refundTarget.maxInr)})
-              </label>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block font-mono uppercase tracking-[0.12em] text-[#6B6B6B]">
+                  Refund Amount INR (max {formatINR(refundTarget.maxInr)})
+                </label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRefundAmount(String(refundTarget.maxInr));
+                    setRefundModalError('');
+                  }}
+                  className="font-mono text-[10px] uppercase underline text-[#2D4A3E] cursor-pointer"
+                >
+                  Full Refund
+                </button>
+              </div>
               <input
                 type="number"
                 step="0.01"
                 min="1"
                 max={refundTarget.maxInr}
                 value={refundAmount}
-                onChange={(e) => setRefundAmount(e.target.value)}
-                placeholder={String(refundTarget.maxInr)}
+                onChange={(e) => {
+                  setRefundAmount(e.target.value);
+                  if (refundModalError) setRefundModalError('');
+                }}
+                placeholder={`Leave blank for full ${refundTarget.maxInr}`}
                 className="w-full px-3 py-2 font-mono border border-[#E5E5E0]"
               />
             </div>
@@ -1125,10 +1264,16 @@ export function AdminPayments() {
                 className="w-full px-3 py-2 border border-[#E5E5E0]"
               />
             </div>
+            <p className="font-mono text-[10px] text-[#6B6B6B]">
+              A refund confirmation email will be sent automatically to the customer once processed.
+            </p>
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
-                onClick={() => setRefundTarget(null)}
+                onClick={() => {
+                  setRefundTarget(null);
+                  setRefundModalError('');
+                }}
                 className="px-4 py-2 border border-[#E5E5E0] font-mono uppercase cursor-pointer"
               >
                 Cancel

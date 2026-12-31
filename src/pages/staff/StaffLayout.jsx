@@ -17,6 +17,7 @@ import {
   ArrowUpRight,
 } from 'lucide-react';
 import { KovaLogo } from '../../components/KovaLogo';
+import { ThemeToggle } from '../../components/ThemeToggle';
 import { useAuthStore } from '../../stores/authStore';
 import { useStoreData } from '../../stores/storeData';
 
@@ -111,7 +112,8 @@ export function StaffLayout() {
             Staff
           </span>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2">
+          <ThemeToggle />
           <Link
             to="/"
             className="inline-flex items-center gap-1 text-xs font-mono uppercase tracking-[0.12em] text-[#6B6B6B]"
@@ -143,6 +145,7 @@ export function StaffLayout() {
                 KOVA Staff
               </span>
             </Link>
+            <ThemeToggle />
           </div>
 
           <nav className="p-4 space-y-1">

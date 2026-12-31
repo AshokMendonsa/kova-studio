@@ -7,6 +7,7 @@ import { useCartStore } from '../stores/cartStore';
 import { useAuthStore } from '../stores/authStore';
 import { useUserPrefsStore } from '../stores/userPrefsStore';
 import { SearchModal } from './SearchModal';
+import { ThemeToggle } from './ThemeToggle';
 import { prefetchRoute } from '../utils/prefetch';
 
 const NAV_LINKS = [
@@ -96,6 +97,8 @@ export function Navbar() {
                 Staff
               </Link>
             )}
+
+            <ThemeToggle />
 
             <button
               type="button"

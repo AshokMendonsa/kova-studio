@@ -29,6 +29,18 @@
       "destination": "/api/orders/send-confirmation?op=status"
     },
     {
+      "source": "/api/orders/send-payment",
+      "destination": "/api/orders/send-confirmation?op=payment"
+    },
+    {
+      "source": "/api/orders/send-refund",
+      "destination": "/api/orders/send-confirmation?op=refund"
+    },
+    {
+      "source": "/api/orders/send-test-suite",
+      "destination": "/api/orders/send-confirmation?op=test-suite"
+    },
+    {
       "source": "/api/razorpay/transactions",
       "destination": "/api/razorpay/admin?op=transactions"
     },

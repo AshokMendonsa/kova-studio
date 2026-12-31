@@ -424,3 +424,79 @@ export function buildPaymentReceiptEmail({ orderNumber, paymentId, amountInr, cu
     text,
   };
 }
+
+export function buildRefundEmail(
+  {
+    orderNumber = '',
+    invoiceNumber = '',
+    paymentId = '',
+    refundId = '',
+    refundAmountInr = 0,
+    totalRefundedInr = 0,
+    orderTotalInr = 0,
+    isFullRefund = true,
+    reason = 'Refund processed by KOVA Studio',
+    customerName = 'there',
+    seller = {},
+  },
+  env = process.env
+) {
+  const trackUrl = orderNumber
+    ? buildServerAppUrl(`/track-order?order=${encodeURIComponent(orderNumber)}`, env)
+    : buildServerAppUrl('/track-order', env);
+  const supportEmail = resolveSupportEmail({ seller_snapshot: seller }, env);
+  const label = isFullRefund ? 'Full Refund' : 'Partial Refund';
+  const remaining = Math.max(0, Number(orderTotalInr || 0) - Number(totalRefundedInr || refundAmountInr || 0));
+
+  const bodyHtml = `
+    <p style="margin:0 0 12px;color:#333333;">
+      Your <strong>${escapeHtml(label)}</strong> of <strong>${escapeHtml(formatINRText(refundAmountInr))}</strong>${orderNumber ? ` for order <strong>${escapeHtml(orderNumber)}</strong>` : ''} has been initiated.
+    </p>
+    <p style="margin:0 0 12px;font-size:13px;color:#555555;">
+      ${refundId ? `Refund ID: ${escapeHtml(refundId)}<br />` : ''}
+      ${paymentId ? `Payment ID: ${escapeHtml(paymentId)}<br />` : ''}
+      ${invoiceNumber ? `Invoice: ${escapeHtml(invoiceNumber)}<br />` : ''}
+      Refund Type: ${escapeHtml(label)}<br />
+      ${!isFullRefund && orderTotalInr > 0 ? `Total Refunded: ${escapeHtml(formatINRText(totalRefundedInr))} · Remaining Balance: ${escapeHtml(formatINRText(remaining))}<br />` : ''}
+      Reason: ${escapeHtml(reason || 'Customer refund request')}
+    </p>
+    <p style="margin:12px 0 0;font-size:13px;color:#555555;">
+      Funds are returned to your original payment method within <strong>5–7 business days</strong> depending on your bank or card issuer.
+    </p>`;
+
+  const text = [
+    `Hi ${customerName || 'there'},`,
+    '',
+    `Your ${label} of ${formatINRText(refundAmountInr)}${orderNumber ? ` for order ${orderNumber}` : ''} has been initiated.`,
+    refundId ? `Refund ID: ${refundId}` : '',
+    paymentId ? `Payment ID: ${paymentId}` : '',
+    invoiceNumber ? `Invoice: ${invoiceNumber}` : '',
+    `Refund Type: ${label}`,
+    !isFullRefund && orderTotalInr > 0
+      ? `Total Refunded: ${formatINRText(totalRefundedInr)} (Remaining: ${formatINRText(remaining)})`
+      : '',
+    `Reason: ${reason || 'Customer refund request'}`,
+    '',
+    'Funds return to your original payment method within 5-7 business days depending on your bank.',
+    '',
+    `View your order status and tax invoice: ${trackUrl}`,
+    '',
+    'Best regards,',
+    seller?.store_name || 'KOVA Studio',
+    supportEmail ? `Reply to: ${supportEmail}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  return {
+    subject: `${label} initiated for ${orderNumber || paymentId || 'your KOVA order'}`,
+    html: wrapTransactionalHtml({
+      title: `${label} ${orderNumber || refundId || ''}`.trim(),
+      greeting: `Hi ${customerName || 'there'},`,
+      bodyHtml,
+      order: { order_number: orderNumber, seller_snapshot: seller },
+      env,
+    }),
+    text,
+  };
+}

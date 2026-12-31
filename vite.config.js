@@ -18,6 +18,9 @@ import {
   handleTrackOrder,
   handleSendOrderConfirmation,
   handleSendOrderStatus,
+  handleSendPaymentReceipt,
+  handleSendRefundEmail,
+  handleSendEmailTestSuite,
 } from './api/_track-order.js';
 import inviteStaffHandler from './api/admin/invite-staff.js';
 
@@ -157,6 +160,24 @@ function attachPaymentMiddleware(middlewares, env) {
       if (urlObj.pathname === '/api/orders/send-status' && req.method === 'POST') {
         const body = await readJsonBody(req);
         const result = await handleSendOrderStatus({ ...req, body }, env);
+        return sendJson(result.status, result.data);
+      }
+
+      if (urlObj.pathname === '/api/orders/send-payment' && req.method === 'POST') {
+        const body = await readJsonBody(req);
+        const result = await handleSendPaymentReceipt({ ...req, body }, env);
+        return sendJson(result.status, result.data);
+      }
+
+      if (urlObj.pathname === '/api/orders/send-refund' && req.method === 'POST') {
+        const body = await readJsonBody(req);
+        const result = await handleSendRefundEmail({ ...req, body }, env);
+        return sendJson(result.status, result.data);
+      }
+
+      if (urlObj.pathname === '/api/orders/send-test-suite' && req.method === 'POST') {
+        const body = await readJsonBody(req);
+        const result = await handleSendEmailTestSuite({ ...req, body }, env);
         return sendJson(result.status, result.data);
       }
 
