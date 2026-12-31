@@ -22,6 +22,10 @@ import {
   Clock,
   Truck,
   ChevronDown,
+  Search,
+  MessageCircle,
+  CheckCircle2,
+  AlertCircle,
 } from 'lucide-react';
 import { useAuthStore } from '../../stores/authStore';
 import { useStoreData } from '../../stores/storeData';
@@ -29,6 +33,7 @@ import { useCartStore } from '../../stores/cartStore';
 import { useUserPrefsStore } from '../../stores/userPrefsStore';
 import { isSupabaseConfigured } from '../../lib/supabase';
 import { formatINR, INDIAN_STATES } from '../../utils/commerce';
+import { buildOrderWhatsAppUrl } from '../../utils/whatsapp';
 import { GstInvoiceModal } from '../../components/GstInvoiceModal';
 import {
   formatIndianPhoneE164,
@@ -98,6 +103,9 @@ export function AccountPage() {
   const [newPassword, setNewPassword] = useState('');
   const [invoiceOrder, setInvoiceOrder] = useState(null);
   const [cooldownLeft, setCooldownLeft] = useState(0);
+  const [orderSearch, setOrderSearch] = useState('');
+  const [orderStatusFilter, setOrderStatusFilter] = useState('all');
+  const [expandedOrderId, setExpandedOrderId] = useState(null);
 
   const [editingProfile, setEditingProfile] = useState(false);
   const [profileForm, setProfileForm] = useState({
@@ -276,6 +284,34 @@ export function AccountPage() {
     .filter(Boolean);
 
   const totalSpent = myOrders.reduce((sum, o) => sum + Number(o.total_amount || 0), 0);
+  const deliveredCount = myOrders.filter((o) => String(o.status).toLowerCase() === 'delivered').length;
+  const activeOrdersCount = myOrders.filter((o) =>
+    ['pending', 'confirmed', 'processing', 'shipped'].includes(String(o.status).toLowerCase())
+  ).length;
+  const filteredMyOrders = myOrders.filter((o) => {
+    const st = String(o.status || '').toLowerCase();
+    const ps = String(o.payment_status || '').toLowerCase();
+    if (orderStatusFilter === 'active' && !['pending', 'confirmed', 'processing', 'shipped'].includes(st)) return false;
+    if (orderStatusFilter === 'delivered' && st !== 'delivered') return false;
+    if (orderStatusFilter === 'refunded' && ps !== 'refunded' && st !== 'cancelled') return false;
+    const q = orderSearch.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      String(o.order_number || '').toLowerCase().includes(q) ||
+      String(o.invoice_number || '').toLowerCase().includes(q) ||
+      String(o.payment_reference || '').toLowerCase().includes(q) ||
+      (o.items || []).some((it) => String(it.product_name || '').toLowerCase().includes(q))
+    );
+  });
+
+  const getOrderBadgeClasses = (status) => {
+    const s = String(status || '').toLowerCase();
+    if (s === 'delivered') return 'border-[#2D4A3E]/40 bg-[#2D4A3E] text-white';
+    if (s === 'confirmed' || s === 'processing') return 'border-[#2D4A3E]/30 bg-[#2D4A3E]/8 text-[#2D4A3E]';
+    if (s === 'shipped') return 'border-amber-600/30 bg-amber-50 text-amber-800';
+    if (s === 'cancelled' || s === 'refunded') return 'border-red-300 bg-red-50 text-red-700';
+    return 'border-[#E5E5E0] bg-[#FAF9F6] text-[#6B6B6B]';
+  };
 
   useEffect(() => {
     if (isSupabaseConfigured && !user) {
@@ -728,133 +764,337 @@ export function AccountPage() {
                 </div>
               </div>
 
-              {/* Order History + Quick Reorder */}
-              <div className="lg:col-span-2 bg-white border border-[#E5E5E0]">
-                <div className="px-6 py-4 border-b border-[#E5E5E0] flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Package className="w-4 h-4" />
-                    <h2 className="text-base font-semibold">Order History</h2>
+              {/* Order History + Quick Reorder (Redesigned) */}
+              <div className="lg:col-span-2 space-y-4">
+                {/* Summary KPI Strip */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div className="bg-white border border-[#E5E5E0] p-3.5">
+                    <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#6B6B6B]">
+                      Total Orders
+                    </p>
+                    <p className="font-mono text-xl font-semibold mt-1">{myOrders.length}</p>
                   </div>
-                  <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#6B6B6B]">
-                    {myOrders.length} {myOrders.length === 1 ? 'Order' : 'Orders'}
-                  </span>
+                  <div className="bg-white border border-[#E5E5E0] p-3.5">
+                    <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#6B6B6B]">
+                      In Progress
+                    </p>
+                    <p className="font-mono text-xl font-semibold mt-1">{activeOrdersCount}</p>
+                  </div>
+                  <div className="bg-white border border-[#E5E5E0] p-3.5">
+                    <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#6B6B6B]">
+                      Delivered
+                    </p>
+                    <p className="font-mono text-xl font-semibold text-[#2D4A3E] mt-1">
+                      {deliveredCount}
+                    </p>
+                  </div>
+                  <div className="bg-white border border-[#E5E5E0] p-3.5">
+                    <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#6B6B6B]">
+                      Total Spent
+                    </p>
+                    <p className="font-mono text-lg sm:text-xl font-semibold mt-1">
+                      {formatINR(totalSpent)}
+                    </p>
+                  </div>
                 </div>
 
-                {myOrders.length === 0 ? (
-                  <div className="p-10 text-center space-y-3">
-                    <p className="text-sm text-[#6B6B6B]">You have not placed any orders yet.</p>
-                    <Link
-                      to="/shop"
-                      className="inline-block px-5 py-2.5 bg-[#111111] text-white text-xs font-mono uppercase tracking-[0.14em]"
-                    >
-                      Browse Catalog
-                    </Link>
-                  </div>
-                ) : (
-                  <div className="divide-y divide-[#E5E5E0]">
-                    {myOrders.map((order) => (
-                      <div key={order.id} className="p-6 space-y-4">
-                        <div className="flex flex-wrap items-center justify-between gap-3">
-                          <div>
-                            <p className="font-mono text-sm font-semibold">{order.order_number}</p>
-                            <p className="font-mono text-[11px] text-[#6B6B6B]">
-                              {new Date(order.created_at).toLocaleDateString('en-IN')} ·{' '}
-                              {order.payment_method.toUpperCase()}
-                            </p>
-                          </div>
-                          <div className="flex flex-wrap items-center gap-2.5">
-                            <span className="font-mono text-[11px] uppercase px-2.5 py-1 border border-[#E5E5E0] bg-[#F9F8F6]">
-                              {order.status}
-                            </span>
-                            <span className="font-mono text-sm font-semibold">
-                              {formatINR(order.total_amount)}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => handleReorder(order)}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[#E5E5E0] hover:border-[#111111] font-mono text-[11px] cursor-pointer"
-                            >
-                              <RotateCcw className="w-3.5 h-3.5" /> Reorder
-                            </button>
-                            <Link
-                              to={`/track-order?order=${encodeURIComponent(order.order_number)}`}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[#111111] hover:bg-[#111111] hover:text-white font-mono text-[11px] transition-colors"
-                            >
-                              <Truck className="w-3.5 h-3.5" /> Track
-                            </Link>
-                            <button
-                              type="button"
-                              onClick={() => setInvoiceOrder(order)}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[#E5E5E0] hover:border-[#111111] font-mono text-[11px] cursor-pointer"
-                            >
-                              <FileText className="w-3.5 h-3.5" /> Invoice
-                            </button>
-                          </div>
+                <div className="bg-white border border-[#E5E5E0]">
+                  {/* Header + Search + Status Filter */}
+                  <div className="p-4 sm:p-5 border-b border-[#E5E5E0] space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Package className="w-4 h-4 text-[#2D4A3E]" />
+                        <h2 className="text-base font-semibold">Order History</h2>
+                      </div>
+                      <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#6B6B6B]">
+                        Showing {filteredMyOrders.length} of {myOrders.length}
+                      </span>
+                    </div>
+
+                    {myOrders.length > 0 && (
+                      <div className="flex flex-col sm:flex-row gap-2.5 sm:items-center justify-between">
+                        <div className="relative flex-1 max-w-sm">
+                          <Search className="w-3.5 h-3.5 text-[#6B6B6B] absolute left-3 top-1/2 -translate-y-1/2" />
+                          <input
+                            type="text"
+                            value={orderSearch}
+                            onChange={(e) => setOrderSearch(e.target.value)}
+                            placeholder="Search order #, item, or payment ID..."
+                            className="w-full pl-8 pr-3 py-2 text-xs border border-[#E5E5E0] focus:outline-none focus:border-[#111111]"
+                          />
                         </div>
-
-                        {(order.dispatch_status || order.tracking_number) && (
-                          <div className="px-3 py-2 bg-[#F9F8F6] border border-[#E5E5E0] flex flex-wrap items-center justify-between gap-2 font-mono text-[11px]">
-                            <span className="text-[#6B6B6B] uppercase">
-                              Dispatch:{' '}
-                              <strong className="text-[#111111]">
-                                {String(order.dispatch_status || 'unfulfilled').replace(/_/g, ' ')}
-                              </strong>
-                            </span>
-                            {order.tracking_number && (
-                              <span className="text-[#2D4A3E]">
-                                {order.courier_name ? `${order.courier_name} · ` : ''}AWB {order.tracking_number}
-                              </span>
-                            )}
-                          </div>
-                        )}
-
-                        <div className="space-y-2 text-xs text-[#6B6B6B]">
-                          {(order.items || []).length === 0 ? (
-                            <p className="font-mono text-[11px] text-[#6B6B6B]">
-                              Order recorded ({order.invoice_number || order.order_number}).
-                            </p>
-                          ) : (
-                            (order.items || []).map((item, idx) => {
-                              const matchedProd = products.find(
-                                (p) =>
-                                  p.id === item.product_id ||
-                                  p.sku === item.sku ||
-                                  p.name === item.product_name
-                              );
-                              const thumb = matchedProd?.images?.[0] || item.image || '';
-                              return (
-                                <div key={idx} className="flex items-center justify-between gap-3">
-                                  <div className="flex items-center gap-2.5 min-w-0">
-                                    {thumb && (
-                                      <img
-                                        src={thumb}
-                                        alt={item.product_name}
-                                        className="w-9 h-10 object-cover border border-[#E5E5E0] shrink-0 bg-[#F9F8F6]"
-                                      />
-                                    )}
-                                    <div className="min-w-0">
-                                      <p className="text-[#111111] font-medium truncate">
-                                        {item.quantity}× {item.product_name}
-                                      </p>
-                                      {item.variant_name && (
-                                        <p className="font-mono text-[10px] text-[#6B6B6B]">
-                                          {item.variant_name}
-                                        </p>
-                                      )}
-                                    </div>
-                                  </div>
-                                  <span className="font-mono text-[#111111] shrink-0">
-                                    {formatINR(item.line_total ?? Number(item.unit_price || 0) * Number(item.quantity || 1))}
-                                  </span>
-                                </div>
-                              );
-                            })
-                          )}
+                        <div className="flex flex-wrap gap-1.5">
+                          {[
+                            { id: 'all', label: 'All' },
+                            { id: 'active', label: 'Active' },
+                            { id: 'delivered', label: 'Delivered' },
+                            { id: 'refunded', label: 'Refund / Cancel' },
+                          ].map((f) => (
+                            <button
+                              key={f.id}
+                              type="button"
+                              onClick={() => setOrderStatusFilter(f.id)}
+                              className={`px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.1em] border cursor-pointer transition-colors ${
+                                orderStatusFilter === f.id
+                                  ? 'bg-[#111111] text-white border-[#111111]'
+                                  : 'bg-[#FAF9F6] text-[#6B6B6B] border-[#E5E5E0] hover:border-[#111111]'
+                              }`}
+                            >
+                              {f.label}
+                            </button>
+                          ))}
                         </div>
                       </div>
-                    ))}
+                    )}
                   </div>
-                )}
+
+                  {myOrders.length === 0 ? (
+                    <div className="p-10 text-center space-y-3">
+                      <p className="text-sm text-[#6B6B6B]">You have not placed any orders yet.</p>
+                      <Link
+                        to="/shop"
+                        className="inline-block px-5 py-2.5 bg-[#111111] text-white text-xs font-mono uppercase tracking-[0.14em]"
+                      >
+                        Browse Catalog
+                      </Link>
+                    </div>
+                  ) : filteredMyOrders.length === 0 ? (
+                    <div className="p-10 text-center space-y-2">
+                      <p className="text-sm text-[#6B6B6B]">No orders match your filter.</p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOrderSearch('');
+                          setOrderStatusFilter('all');
+                        }}
+                        className="font-mono text-[11px] underline text-[#111111] cursor-pointer"
+                      >
+                        Reset Filters
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-[#E5E5E0]">
+                      {filteredMyOrders.map((order) => {
+                        const isExpanded = expandedOrderId === order.id;
+                        const payStatus = String(order.payment_status || 'paid').toLowerCase();
+                        return (
+                          <div key={order.id} className="p-4 sm:p-6 space-y-4">
+                            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                              <div className="space-y-1 min-w-0">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <p className="font-mono text-sm font-semibold text-[#111111]">
+                                    {order.order_number}
+                                  </p>
+                                  <span
+                                    className={`inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-[0.1em] px-2 py-0.5 border ${getOrderBadgeClasses(
+                                      order.status
+                                    )}`}
+                                  >
+                                    {String(order.status).toLowerCase() === 'cancelled' ? (
+                                      <AlertCircle className="w-3 h-3" />
+                                    ) : (
+                                      <CheckCircle2 className="w-3 h-3" />
+                                    )}
+                                    {order.status}
+                                  </span>
+                                  <span
+                                    className={`font-mono text-[9px] uppercase tracking-[0.1em] px-1.5 py-0.5 border ${
+                                      payStatus === 'refunded'
+                                        ? 'border-red-300 bg-red-50 text-red-700'
+                                        : payStatus === 'paid'
+                                        ? 'border-[#2D4A3E]/25 bg-[#2D4A3E]/8 text-[#2D4A3E]'
+                                        : 'border-amber-600/30 bg-amber-50 text-amber-800'
+                                    }`}
+                                  >
+                                    {payStatus}
+                                  </span>
+                                </div>
+                                <p className="font-mono text-[11px] text-[#6B6B6B]">
+                                  {new Date(order.created_at).toLocaleDateString('en-IN', {
+                                    day: '2-digit',
+                                    month: 'short',
+                                    year: 'numeric',
+                                  })}{' '}
+                                  · {String(order.payment_method || '').toUpperCase()}
+                                  {order.shipping_address?.city
+                                    ? ` · ${order.shipping_address.city}`
+                                    : ''}
+                                </p>
+                              </div>
+
+                              <div className="sm:text-right shrink-0">
+                                <p className="font-mono text-base font-semibold text-[#111111]">
+                                  {formatINR(order.total_amount)}
+                                </p>
+                                {order.refunded_amount > 0 && (
+                                  <p className="font-mono text-[10px] text-red-700">
+                                    Refunded: {formatINR(order.refunded_amount)}
+                                  </p>
+                                )}
+                              </div>
+                            </div>
+
+                            {(order.dispatch_status || order.tracking_number) && (
+                              <div className="px-3.5 py-2 bg-[#FAF9F6] border border-[#E5E5E0] flex flex-wrap items-center justify-between gap-2 font-mono text-[11px]">
+                                <span className="text-[#6B6B6B] uppercase">
+                                  Dispatch:{' '}
+                                  <strong className="text-[#111111]">
+                                    {String(order.dispatch_status || 'unfulfilled').replace(/_/g, ' ')}
+                                  </strong>
+                                </span>
+                                {order.tracking_number && (
+                                  <span className="text-[#2D4A3E]">
+                                    {order.courier_name ? `${order.courier_name} · ` : ''}AWB{' '}
+                                    {order.tracking_number}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+
+                            <div className="space-y-2.5 text-xs">
+                              {(order.items || []).length === 0 ? (
+                                <p className="font-mono text-[11px] text-[#6B6B6B]">
+                                  Order recorded ({order.invoice_number || order.order_number}).
+                                </p>
+                              ) : (
+                                (order.items || []).map((item, idx) => {
+                                  const matchedProd = products.find(
+                                    (p) =>
+                                      p.id === item.product_id ||
+                                      p.sku === item.sku ||
+                                      p.name === item.product_name
+                                  );
+                                  const thumb = matchedProd?.images?.[0] || item.image || '';
+                                  return (
+                                    <div
+                                      key={idx}
+                                      className="flex items-center justify-between gap-3 p-2.5 border border-[#E5E5E0] bg-[#FAF9F6]/60"
+                                    >
+                                      <div className="flex items-center gap-3 min-w-0">
+                                        {thumb && (
+                                          <img
+                                            src={thumb}
+                                            alt={item.product_name}
+                                            loading="lazy"
+                                            className="w-12 h-14 object-cover border border-[#E5E5E0] shrink-0 bg-[#F9F8F6]"
+                                          />
+                                        )}
+                                        <div className="min-w-0">
+                                          <p className="text-[#111111] font-medium truncate">
+                                            {item.quantity}× {item.product_name}
+                                          </p>
+                                          <p className="font-mono text-[10px] text-[#6B6B6B] mt-0.5">
+                                            {item.variant_name || 'Standard'}
+                                            {item.hsn_code ? ` · HSN ${item.hsn_code}` : ''}
+                                          </p>
+                                        </div>
+                                      </div>
+                                      <span className="font-mono font-medium shrink-0 text-[#111111]">
+                                        {formatINR(
+                                          item.line_total ?? Number(item.unit_price || 0) * Number(item.quantity || 1)
+                                        )}
+                                      </span>
+                                    </div>
+                                  );
+                                })
+                              )}
+                            </div>
+
+                            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E5E5E0]">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <Link
+                                  to={`/track-order?order=${encodeURIComponent(order.order_number)}`}
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#111111] text-white font-mono text-[10px] uppercase tracking-[0.1em] hover:bg-[#2A2A2A] transition-colors"
+                                >
+                                  <Truck className="w-3.5 h-3.5" /> Track
+                                </Link>
+                                <button
+                                  type="button"
+                                  onClick={() => setInvoiceOrder(order)}
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[#E5E5E0] hover:border-[#111111] font-mono text-[10px] uppercase tracking-[0.1em] cursor-pointer"
+                                >
+                                  <FileText className="w-3.5 h-3.5" /> Invoice
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleReorder(order)}
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[#E5E5E0] hover:border-[#111111] font-mono text-[10px] uppercase tracking-[0.1em] cursor-pointer"
+                                >
+                                  <RotateCcw className="w-3.5 h-3.5" /> Reorder
+                                </button>
+                                <a
+                                  href={buildOrderWhatsAppUrl(order, { toCustomer: false })}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[#2D4A3E]/40 text-[#2D4A3E] hover:bg-[#2D4A3E] hover:text-white font-mono text-[10px] uppercase tracking-[0.1em] transition-colors"
+                                >
+                                  <MessageCircle className="w-3.5 h-3.5" /> Share
+                                </a>
+                              </div>
+
+                              <button
+                                type="button"
+                                onClick={() => setExpandedOrderId(isExpanded ? null : order.id)}
+                                className="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-[0.1em] text-[#6B6B6B] hover:text-[#111111] cursor-pointer"
+                              >
+                                {isExpanded ? 'Hide Details' : 'Details'}
+                                <ChevronDown
+                                  className={`w-3.5 h-3.5 transition-transform ${
+                                    isExpanded ? 'rotate-180' : ''
+                                  }`}
+                                />
+                              </button>
+                            </div>
+
+                            {isExpanded && (
+                              <div className="p-3.5 bg-[#FAF9F6] border border-[#E5E5E0] grid grid-cols-1 sm:grid-cols-2 gap-4 text-[11px]">
+                                <div className="space-y-1">
+                                  <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#6B6B6B]">
+                                    Delivery Address
+                                  </p>
+                                  <p className="text-[#111111]">
+                                    {order.customer_name}
+                                    {order.customer_phone ? ` · ${order.customer_phone}` : ''}
+                                  </p>
+                                  <p className="text-[#6B6B6B]">
+                                    {order.shipping_address?.line1}, {order.shipping_address?.city},{' '}
+                                    {order.shipping_address?.state} —{' '}
+                                    {order.shipping_address?.pincode}
+                                  </p>
+                                </div>
+                                <div className="space-y-1 font-mono">
+                                  <p className="text-[10px] uppercase tracking-[0.12em] text-[#6B6B6B]">
+                                    Billing &amp; Reference
+                                  </p>
+                                  <p className="text-[#111111]">
+                                    Invoice: {order.invoice_number || '—'}
+                                  </p>
+                                  <p className="text-[#6B6B6B]">
+                                    Payment Ref: {order.payment_reference || '—'}
+                                  </p>
+                                  <p className="text-[#6B6B6B]">
+                                    Tax:{' '}
+                                    {order.tax_type === 'CGST_SGST'
+                                      ? `CGST ${formatINR(order.cgst_amount)} + SGST ${formatINR(
+                                          order.sgst_amount
+                                        )}`
+                                      : `IGST ${formatINR(order.igst_amount)}`}
+                                  </p>
+                                  {order.discount_amount > 0 && (
+                                    <p className="text-[#2D4A3E]">
+                                      Discount ({order.coupon_code || 'PROMO'}): -
+                                      {formatINR(order.discount_amount)}
+                                    </p>
+                                  )}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           )}

@@ -421,18 +421,18 @@ export function CheckoutPage() {
     }
   }, [storeSettings.enable_razorpay, items.length, completedOrder]);
 
-  // Smoothly scroll to top & prefetch TrackOrderPage when order settles
+  // Smoothly scroll to top, ensure cart is cleared & prefetch TrackOrderPage when order settles
   useEffect(() => {
     if (!completedOrder) {
       setRedirectSeconds(5);
       setRedirectPaused(false);
       return;
     }
+    clearCart(completedOrder.user_id || user?.id || null);
     setRedirectSeconds(5);
     setRedirectPaused(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
-    import('./TrackOrderPage').catch(() => {});
-  }, [completedOrder]);
+  }, [completedOrder, clearCart, user?.id]);
 
   // 5-second automatic transition to Track Order page (pauses cleanly if invoice modal is open or paused)
   useEffect(() => {
@@ -897,7 +897,6 @@ export function CheckoutPage() {
         setGatewayModalOpen(false);
         setSettlingMessage('Payment authorized · Confirming order & generating GST invoice...');
         window.scrollTo({ top: 0, behavior: 'smooth' });
-        import('./TrackOrderPage').catch(() => {});
         try {
           const freshToken = await getSupabaseAccessToken();
           const verifyResp = await fetch('/api/razorpay/verify-payment', {

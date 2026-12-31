@@ -131,8 +131,20 @@ export const useCartStore = create(
           set(saveActiveBucket(get().items, ''));
         },
 
-        clearCart: () => {
-          set(saveActiveBucket([], ''));
+        clearCart: (alsoClearUserId = null) => {
+          const currentKey = get().ownerKey || GUEST_KEY;
+          const nextBuckets = { ...(get().cartsByOwner || {}) };
+          nextBuckets[currentKey] = EMPTY_BUCKET();
+          nextBuckets[GUEST_KEY] = EMPTY_BUCKET();
+          if (alsoClearUserId) {
+            nextBuckets[alsoClearUserId] = EMPTY_BUCKET();
+          }
+          set({
+            items: [],
+            appliedCouponCode: '',
+            isOpen: false,
+            cartsByOwner: nextBuckets,
+          });
         },
       };
     },

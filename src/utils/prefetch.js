@@ -1,10 +1,5 @@
 const routeImporters = [
-  { match: /^\/shop/, load: () => import('../pages/storefront/ShopPage'), warm: true },
-  { match: /^\/product\//, load: () => import('../pages/storefront/ProductDetailPage'), warm: false },
   { match: /^\/checkout/, load: () => import('../pages/storefront/CheckoutPage'), warm: false },
-  { match: /^\/account/, load: () => import('../pages/storefront/AccountPage'), warm: false },
-  { match: /^\/track-order/, load: () => import('../pages/storefront/TrackOrderPage'), warm: false },
-  { match: /^\/policies/, load: () => import('../pages/storefront/PolicyPage'), warm: false },
   { match: /^\/admin/, load: () => import('../pages/admin/AdminLayout'), warm: false },
   { match: /^\/admin\/?$/, load: () => import('../pages/admin/AdminOverview'), warm: false },
   { match: /^\/admin\/payments/, load: () => import('../pages/admin/AdminPayments'), warm: false },

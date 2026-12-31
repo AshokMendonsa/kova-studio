@@ -10,12 +10,12 @@ import { useStoreData } from './stores/storeData';
 import { warmStorefrontRoutes } from './utils/prefetch';
 
 import { HomePage } from './pages/storefront/HomePage';
-const ShopPage = lazyWithRetry(() => import('./pages/storefront/ShopPage'));
-const ProductDetailPage = lazyWithRetry(() => import('./pages/storefront/ProductDetailPage'));
+import { ShopPage } from './pages/storefront/ShopPage';
+import { ProductDetailPage } from './pages/storefront/ProductDetailPage';
+import { AccountPage } from './pages/storefront/AccountPage';
+import { TrackOrderPage } from './pages/storefront/TrackOrderPage';
+import { PolicyPage } from './pages/storefront/PolicyPage';
 const CheckoutPage = lazyWithRetry(() => import('./pages/storefront/CheckoutPage'));
-const AccountPage = lazyWithRetry(() => import('./pages/storefront/AccountPage'));
-const TrackOrderPage = lazyWithRetry(() => import('./pages/storefront/TrackOrderPage'));
-const PolicyPage = lazyWithRetry(() => import('./pages/storefront/PolicyPage'));
 
 const AdminLayout = lazyWithRetry(() => import('./pages/admin/AdminLayout'));
 const AdminOverview = lazyWithRetry(() => import('./pages/admin/AdminOverview'));
