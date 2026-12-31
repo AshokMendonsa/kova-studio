@@ -175,11 +175,6 @@ export function CheckoutPage() {
     [items]
   );
 
-  const freeShippingRemaining = Math.max(
-    0,
-    Number(storeSettings.free_shipping_threshold || 0) - totals.discountedSubtotal
-  );
-
   const registerFieldRef = (key) => (el) => {
     if (el) fieldRefs.current[key] = el;
   };
@@ -279,6 +274,11 @@ export function CheckoutPage() {
         storeSettings,
       }),
     [items, activeCoupon, form.state, form.zone, shippingSpeed, storeSettings]
+  );
+
+  const freeShippingRemaining = Math.max(
+    0,
+    Number(storeSettings.free_shipping_threshold || 0) - totals.discountedSubtotal
   );
 
   const availableMethods = useMemo(() => {
