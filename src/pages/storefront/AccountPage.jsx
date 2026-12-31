@@ -30,6 +30,15 @@ import { useUserPrefsStore } from '../../stores/userPrefsStore';
 import { isSupabaseConfigured } from '../../lib/supabase';
 import { formatINR, INDIAN_STATES } from '../../utils/commerce';
 import { GstInvoiceModal } from '../../components/GstInvoiceModal';
+import {
+  formatIndianPhoneE164,
+  sanitizeDigits,
+  sanitizeIndianPhoneInput,
+  validateFullName,
+  validateGstin,
+  validateIndianPhone,
+  validatePincode,
+} from '../../utils/validation';
 import { ProductCard } from '../../components/ProductCard';
 import { AccountSettingsTab } from '../../components/AccountSettingsTab';
 
@@ -161,10 +170,25 @@ export function AccountPage() {
     setNewPassword('');
   };
 
+  const [addrNotice, setAddrNotice] = useState('');
+
   const handleSaveProfile = async (e) => {
     e.preventDefault();
     setProfileNotice('');
-    const res = await updateProfile(profileForm);
+    const nameRes = validateFullName(profileForm.full_name);
+    if (!nameRes.valid) {
+      setProfileNotice(nameRes.error);
+      return;
+    }
+    const phoneRes = validateIndianPhone(profileForm.phone, { required: false });
+    if (!phoneRes.valid) {
+      setProfileNotice(phoneRes.error);
+      return;
+    }
+    const res = await updateProfile({
+      full_name: nameRes.value,
+      phone: phoneRes.value ? formatIndianPhoneE164(phoneRes.value) : '',
+    });
     if (res.ok) {
       setEditingProfile(false);
       setProfileNotice('Profile updated.');
@@ -176,8 +200,18 @@ export function AccountPage() {
 
   const handleAddAddress = async (e) => {
     e.preventDefault();
-    await addAddress(addrForm);
+    setAddrNotice('');
+    const pinRes = validatePincode(addrForm.pincode, { required: true });
+    if (!pinRes.valid) {
+      setAddrNotice(pinRes.error);
+      return;
+    }
+    await addAddress({
+      ...addrForm,
+      pincode: pinRes.value,
+    });
     setShowAddrForm(false);
+    setAddrNotice('');
     setAddrForm({
       label: 'Home',
       line1: '',
@@ -190,9 +224,14 @@ export function AccountPage() {
 
   const handleSaveGstProfile = (e) => {
     e.preventDefault();
+    const gstRes = validateGstin(gstForm.gstin, { required: false });
+    if (!gstRes.valid) {
+      setGstNotice(gstRes.error);
+      return;
+    }
     updatePrefs({
       companyName: gstForm.companyName.trim(),
-      gstin: gstForm.gstin.trim().toUpperCase(),
+      gstin: gstRes.value,
     });
     setGstNotice('B2B billing info saved.');
     setTimeout(() => setGstNotice(''), 2500);
@@ -906,11 +945,17 @@ export function AccountPage() {
                         className="w-full px-3 py-2 border border-[#E5E5E0]"
                       />
                       <input
-                        value={profileForm.phone}
+                        type="tel"
+                        inputMode="numeric"
+                        maxLength={10}
+                        value={sanitizeIndianPhoneInput(profileForm.phone)}
                         onChange={(e) =>
-                          setProfileForm({ ...profileForm, phone: e.target.value })
+                          setProfileForm({
+                            ...profileForm,
+                            phone: sanitizeIndianPhoneInput(e.target.value),
+                          })
                         }
-                        placeholder="Phone (+91 ...)"
+                        placeholder="10-digit mobile (9845011223)"
                         className="w-full px-3 py-2 font-mono border border-[#E5E5E0]"
                       />
                       <div className="flex gap-2">
@@ -976,7 +1021,15 @@ export function AccountPage() {
                       className="px-4 sm:px-5 pb-5 pt-3 border-t border-[#E5E5E0] space-y-3"
                     >
                       {gstNotice && (
-                        <p className="font-mono text-[10px] text-[#2D4A3E]">{gstNotice}</p>
+                        <p
+                          className={`font-mono text-[10px] ${
+                            /invalid|must be|enter/i.test(gstNotice)
+                              ? 'text-red-700'
+                              : 'text-[#2D4A3E]'
+                          }`}
+                        >
+                          {gstNotice}
+                        </p>
                       )}
                       <input
                         value={gstForm.companyName}
@@ -986,7 +1039,12 @@ export function AccountPage() {
                       />
                       <input
                         value={gstForm.gstin}
-                        onChange={(e) => setGstForm({ ...gstForm, gstin: e.target.value })}
+                        onChange={(e) =>
+                          setGstForm({
+                            ...gstForm,
+                            gstin: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 15),
+                          })
+                        }
                         placeholder="15-Digit GSTIN (e.g. 29ABCDE1234F1Z5)"
                         maxLength={15}
                         className="w-full px-3 py-2 font-mono uppercase border border-[#E5E5E0] focus:outline-none focus:border-[#111111]"
@@ -1019,6 +1077,9 @@ export function AccountPage() {
 
                 {showAddrForm && (
                   <form onSubmit={handleAddAddress} className="space-y-3 text-xs p-4 bg-[#F9F8F6] border border-[#E5E5E0]">
+                    {addrNotice && (
+                      <p className="font-mono text-[11px] text-red-700">{addrNotice}</p>
+                    )}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <input
                         required
@@ -1045,9 +1106,17 @@ export function AccountPage() {
                       />
                       <input
                         required
-                        placeholder="Pincode"
+                        inputMode="numeric"
+                        maxLength={6}
+                        placeholder="6-digit Pincode"
                         value={addrForm.pincode}
-                        onChange={(e) => setAddrForm({ ...addrForm, pincode: e.target.value })}
+                        onChange={(e) => {
+                          setAddrForm({
+                            ...addrForm,
+                            pincode: sanitizeDigits(e.target.value, 6),
+                          });
+                          if (addrNotice) setAddrNotice('');
+                        }}
                         className="w-full px-3 py-2 font-mono bg-white border border-[#E5E5E0]"
                       />
                       <select

@@ -19,6 +19,7 @@ import {
   handleSendOrderConfirmation,
   handleSendOrderStatus,
 } from './api/_track-order.js';
+import inviteStaffHandler from './api/admin/invite-staff.js';
 
 function readRawText(req) {
   return new Promise((resolve, reject) => {
@@ -116,6 +117,29 @@ function attachPaymentMiddleware(middlewares, env) {
         const body = await readJsonBody(req);
         const result = await refundRazorpayPayment(body, env, req);
         return sendJson(result.status, result.data);
+      }
+
+      if (urlObj.pathname === '/api/admin/invite-staff' && req.method === 'POST') {
+        const body = await readJsonBody(req);
+        const prevEnv = { ...process.env };
+        Object.assign(process.env, env);
+        try {
+          const mockRes = {
+            status(code) {
+              this._code = code;
+              return this;
+            },
+            json(payload) {
+              return sendJson(this._code || 200, payload);
+            },
+          };
+          return await inviteStaffHandler({ ...req, body }, mockRes);
+        } finally {
+          for (const key of Object.keys(process.env)) {
+            if (!(key in prevEnv)) delete process.env[key];
+          }
+          Object.assign(process.env, prevEnv);
+        }
       }
 
       if (urlObj.pathname === '/api/orders/track' && (req.method === 'GET' || req.method === 'POST')) {

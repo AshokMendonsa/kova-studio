@@ -37,10 +37,33 @@ export function evaluateCouponServer(coupon, subtotal) {
   };
 }
 
+export function validatePhoneServer(rawPhone, { required = false } = {}) {
+  const str = String(rawPhone || '').trim();
+  if (!str) {
+    return required
+      ? { valid: false, reason: 'Please enter a 10-digit Indian mobile number.' }
+      : { valid: true, normalized: '' };
+  }
+  const digits = str.replace(/\D/g, '');
+  const trimmed =
+    digits.length === 12 && digits.startsWith('91')
+      ? digits.slice(2)
+      : digits.length === 11 && digits.startsWith('0')
+      ? digits.slice(1)
+      : digits;
+  if (!/^[6-9]\d{9}$/.test(trimmed)) {
+    return {
+      valid: false,
+      reason: 'Please enter a valid 10-digit Indian mobile number starting with 6–9.',
+    };
+  }
+  return { valid: true, normalized: `+91${trimmed}` };
+}
+
 export function validatePincodeDeliveryServer(pincode, storeSettings = {}) {
   const cleanPin = String(pincode || '').trim();
-  if (!/^\d{6}$/.test(cleanPin)) {
-    return { valid: false, reason: 'Please enter a valid 6-digit Indian pincode.' };
+  if (!/^[1-9]\d{5}$/.test(cleanPin)) {
+    return { valid: false, reason: 'Please enter a valid 6-digit Indian pincode (cannot start with 0).' };
   }
   const rules = storeSettings?.pincode_rules;
   if (!rules || !rules.enabled) {

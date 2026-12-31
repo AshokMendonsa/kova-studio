@@ -14,6 +14,13 @@ import { useStoreData } from '../../stores/storeData';
 import { useAuthStore } from '../../stores/authStore';
 import { isSupabaseConfigured } from '../../lib/supabase';
 import { STAFF_PERMISSION_DEFS, DEFAULT_STAFF_PERMISSIONS } from '../../utils/commerce';
+import {
+  formatIndianPhoneE164,
+  sanitizeIndianPhoneInput,
+  validateEmail,
+  validateFullName,
+  validateIndianPhone,
+} from '../../utils/validation';
 
 export function AdminUsers() {
   const users = useStoreData((s) => s.users) || [];
@@ -186,9 +193,29 @@ export function AdminUsers() {
 
   const handleCreateStaff = async (e) => {
     e.preventDefault();
-    setSavingId('inviting');
     setFeedback({ type: '', text: '' });
-    const res = await inviteStaffMember(form);
+    const nameRes = validateFullName(form.full_name);
+    if (!nameRes.valid) {
+      setFeedback({ type: 'error', text: nameRes.error });
+      return;
+    }
+    const emailRes = validateEmail(form.email, { required: true });
+    if (!emailRes.valid) {
+      setFeedback({ type: 'error', text: emailRes.error });
+      return;
+    }
+    const phoneRes = validateIndianPhone(form.phone, { required: false });
+    if (!phoneRes.valid) {
+      setFeedback({ type: 'error', text: phoneRes.error });
+      return;
+    }
+    setSavingId('inviting');
+    const res = await inviteStaffMember({
+      ...form,
+      full_name: nameRes.value,
+      email: emailRes.value,
+      phone: phoneRes.value ? formatIndianPhoneE164(phoneRes.value) : '',
+    });
     setSavingId('');
     if (!res.ok) {
       setFeedback({ type: 'error', text: res.error || 'Failed to provision staff account.' });
@@ -304,10 +331,15 @@ export function AdminUsers() {
               className="px-3 py-2 border border-[#E5E5E0] focus:outline-none focus:border-[#111111]"
             />
             <input
-              placeholder="Phone (+91 ...)"
+              type="tel"
+              inputMode="numeric"
+              maxLength={10}
+              placeholder="Phone (10 digits, optional)"
               value={form.phone}
-              onChange={(e) => setForm({ ...form, phone: e.target.value })}
-              className="px-3 py-2 border border-[#E5E5E0] focus:outline-none focus:border-[#111111]"
+              onChange={(e) =>
+                setForm({ ...form, phone: sanitizeIndianPhoneInput(e.target.value) })
+              }
+              className="px-3 py-2 font-mono border border-[#E5E5E0] focus:outline-none focus:border-[#111111]"
             />
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">

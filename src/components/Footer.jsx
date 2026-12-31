@@ -91,7 +91,7 @@ export function Footer() {
         </div>
       </div>
 
-      <div className="border-t border-[#E5E5E0] px-4 sm:px-6 lg:px-8 py-5 max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-[11px] font-mono text-[#6B6B6B]">
+      <div className="border-t border-[#E5E5E0] px-4 sm:px-6 lg:px-8 pr-16 sm:pr-16 lg:pr-16 py-5 max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-[11px] font-mono text-[#6B6B6B]">
         <span>© {new Date().getFullYear()} KOVA STUDIO. ALL RIGHTS RESERVED.</span>
         <div className="flex items-center gap-4">
           <Link to="/staff" className="hover:text-[#111111]">

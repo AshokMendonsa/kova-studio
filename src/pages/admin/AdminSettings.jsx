@@ -3,6 +3,11 @@ import { Check, Plus, Trash2, RotateCcw } from 'lucide-react';
 import { useStoreData } from '../../stores/storeData';
 import { INDIAN_STATES, formatINR } from '../../utils/commerce';
 import { buildAppUrl } from '../../utils/appUrl';
+import {
+  validateBusinessPhone,
+  validateEmail,
+  validateGstin,
+} from '../../utils/validation';
 
 export function AdminSettings() {
   const storeSettings = useStoreData((s) => s.storeSettings);
@@ -15,6 +20,7 @@ export function AdminSettings() {
 
   const [form, setForm] = useState(storeSettings);
   const [savedToast, setSavedToast] = useState(false);
+  const [settingsError, setSettingsError] = useState('');
   const isDirtyRef = useRef(false);
 
   useEffect(() => {
@@ -38,6 +44,25 @@ export function AdminSettings() {
 
   const handleSaveSettings = (e) => {
     e.preventDefault();
+    setSettingsError('');
+    const gstRes = validateGstin(form.gstin, { required: true });
+    if (!gstRes.valid) {
+      setSettingsError(gstRes.error);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    const emailRes = validateEmail(form.support_email, { required: false });
+    if (!emailRes.valid) {
+      setSettingsError(emailRes.error);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    const phoneRes = validateBusinessPhone(form.support_phone, { required: false });
+    if (!phoneRes.valid) {
+      setSettingsError(phoneRes.error);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
     const parsePrefixList = (val) =>
       Array.isArray(val)
         ? val
@@ -109,6 +134,11 @@ export function AdminSettings() {
       </div>
 
       <form onSubmit={handleSaveSettings} className="space-y-6 text-xs">
+        {settingsError && (
+          <div className="p-3 bg-red-50 border border-red-200 text-red-700 font-mono text-[11px]">
+            {settingsError}
+          </div>
+        )}
         {/* Identity & GSTIN */}
         <section className="bg-white border border-[#E5E5E0] p-6 space-y-4">
           <h2 className="text-base font-semibold">Business &amp; GST Configuration</h2>
@@ -119,7 +149,7 @@ export function AdminSettings() {
               </label>
               <input
                 value={form.store_name}
-                onChange={(e) => setForm({ ...form, store_name: e.target.value })}
+                onChange={(e) => updateForm({ ...form, store_name: e.target.value })}
                 className="w-full px-3 py-2 border border-[#E5E5E0] focus:outline-none focus:border-[#111111]"
               />
             </div>
@@ -129,7 +159,7 @@ export function AdminSettings() {
               </label>
               <input
                 value={form.legal_name}
-                onChange={(e) => setForm({ ...form, legal_name: e.target.value })}
+                onChange={(e) => updateForm({ ...form, legal_name: e.target.value })}
                 className="w-full px-3 py-2 border border-[#E5E5E0] focus:outline-none focus:border-[#111111]"
               />
             </div>
@@ -138,8 +168,15 @@ export function AdminSettings() {
                 GSTIN
               </label>
               <input
+                maxLength={15}
                 value={form.gstin}
-                onChange={(e) => setForm({ ...form, gstin: e.target.value.toUpperCase() })}
+                onChange={(e) =>
+                  updateForm({
+                    ...form,
+                    gstin: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 15),
+                  })
+                }
+                placeholder="29AABCK4829L1Z5"
                 className="w-full px-3 py-2 font-mono border border-[#E5E5E0] focus:outline-none focus:border-[#111111]"
               />
             </div>
@@ -152,7 +189,7 @@ export function AdminSettings() {
               </label>
               <select
                 value={form.store_state}
-                onChange={(e) => setForm({ ...form, store_state: e.target.value })}
+                onChange={(e) => updateForm({ ...form, store_state: e.target.value })}
                 className="w-full px-3 py-2 border border-[#E5E5E0] bg-white focus:outline-none focus:border-[#111111]"
               >
                 {INDIAN_STATES.map((st) => (
@@ -168,7 +205,7 @@ export function AdminSettings() {
               </label>
               <select
                 value={form.tax_mode}
-                onChange={(e) => setForm({ ...form, tax_mode: e.target.value })}
+                onChange={(e) => updateForm({ ...form, tax_mode: e.target.value })}
                 className="w-full px-3 py-2 border border-[#E5E5E0] bg-white font-mono focus:outline-none focus:border-[#111111]"
               >
                 <option value="auto">Auto (CGST+SGST intra-state / IGST inter-state)</option>
@@ -182,7 +219,7 @@ export function AdminSettings() {
               </label>
               <select
                 value={Number(form.default_gst_rate ?? 18)}
-                onChange={(e) => setForm({ ...form, default_gst_rate: Number(e.target.value) })}
+                onChange={(e) => updateForm({ ...form, default_gst_rate: Number(e.target.value) })}
                 className="w-full px-3 py-2 font-mono border border-[#E5E5E0] bg-white focus:outline-none focus:border-[#111111]"
               >
                 <option value={0}>0% (Exempt)</option>
@@ -201,7 +238,7 @@ export function AdminSettings() {
               </label>
               <input
                 value={form.business_address || ''}
-                onChange={(e) => setForm({ ...form, business_address: e.target.value })}
+                onChange={(e) => updateForm({ ...form, business_address: e.target.value })}
                 placeholder="42 Indiranagar 100 Feet Road, Bengaluru 560038"
                 className="w-full px-3 py-2 border border-[#E5E5E0] focus:outline-none focus:border-[#111111]"
               />
@@ -235,7 +272,7 @@ export function AdminSettings() {
               <input
                 type="email"
                 value={form.support_email || ''}
-                onChange={(e) => setForm({ ...form, support_email: e.target.value })}
+                onChange={(e) => updateForm({ ...form, support_email: e.target.value })}
                 className="w-full px-3 py-2 border border-[#E5E5E0] focus:outline-none focus:border-[#111111]"
               />
             </div>
@@ -244,8 +281,11 @@ export function AdminSettings() {
                 Support Phone
               </label>
               <input
+                type="tel"
+                maxLength={16}
                 value={form.support_phone || ''}
-                onChange={(e) => setForm({ ...form, support_phone: e.target.value })}
+                onChange={(e) => updateForm({ ...form, support_phone: e.target.value })}
+                placeholder="+91 80 4120 8890"
                 className="w-full px-3 py-2 font-mono border border-[#E5E5E0] focus:outline-none focus:border-[#111111]"
               />
             </div>
@@ -255,7 +295,7 @@ export function AdminSettings() {
               </label>
               <input
                 value={form.invoice_prefix || 'INV/KV/26-27/'}
-                onChange={(e) => setForm({ ...form, invoice_prefix: e.target.value })}
+                onChange={(e) => updateForm({ ...form, invoice_prefix: e.target.value })}
                 className="w-full px-3 py-2 font-mono border border-[#E5E5E0] focus:outline-none focus:border-[#111111]"
               />
             </div>
@@ -266,7 +306,7 @@ export function AdminSettings() {
               <input
                 type="number"
                 value={form.next_invoice_seq ?? 1003}
-                onChange={(e) => setForm({ ...form, next_invoice_seq: e.target.value })}
+                onChange={(e) => updateForm({ ...form, next_invoice_seq: e.target.value })}
                 className="w-full px-3 py-2 font-mono border border-[#E5E5E0] focus:outline-none focus:border-[#111111]"
               />
             </div>
@@ -277,7 +317,7 @@ export function AdminSettings() {
               <input
                 type="checkbox"
                 checked={form.tax_inclusive !== false}
-                onChange={(e) => setForm({ ...form, tax_inclusive: e.target.checked })}
+                onChange={(e) => updateForm({ ...form, tax_inclusive: e.target.checked })}
               />
               <span>Product prices are GST-inclusive (MRP mode)</span>
             </label>
@@ -309,7 +349,7 @@ export function AdminSettings() {
                 type="number"
                 value={form.free_shipping_threshold}
                 onChange={(e) =>
-                  setForm({ ...form, free_shipping_threshold: e.target.value })
+                  updateForm({ ...form, free_shipping_threshold: e.target.value })
                 }
                 className="w-full px-3 py-2 font-mono border border-[#E5E5E0] focus:outline-none focus:border-[#111111]"
               />
@@ -322,7 +362,7 @@ export function AdminSettings() {
                 type="number"
                 value={form.standard_shipping_rate}
                 onChange={(e) =>
-                  setForm({ ...form, standard_shipping_rate: e.target.value })
+                  updateForm({ ...form, standard_shipping_rate: e.target.value })
                 }
                 className="w-full px-3 py-2 font-mono border border-[#E5E5E0] focus:outline-none focus:border-[#111111]"
               />
@@ -335,7 +375,7 @@ export function AdminSettings() {
                 type="number"
                 value={form.express_shipping_rate}
                 onChange={(e) =>
-                  setForm({ ...form, express_shipping_rate: e.target.value })
+                  updateForm({ ...form, express_shipping_rate: e.target.value })
                 }
                 className="w-full px-3 py-2 font-mono border border-[#E5E5E0] focus:outline-none focus:border-[#111111]"
               />
@@ -352,7 +392,7 @@ export function AdminSettings() {
                   type="number"
                   value={form.zone_rates?.[zone] ?? 199}
                   onChange={(e) =>
-                    setForm({
+                    updateForm({
                       ...form,
                       zone_rates: {
                         ...(form.zone_rates || {}),
@@ -372,7 +412,7 @@ export function AdminSettings() {
                 type="checkbox"
                 checked={Boolean(form.pincode_rules?.enabled)}
                 onChange={(e) =>
-                  setForm({
+                  updateForm({
                     ...form,
                     pincode_rules: {
                       ...(form.pincode_rules || {}),
@@ -396,7 +436,7 @@ export function AdminSettings() {
                         : form.pincode_rules?.serviceable_prefixes || ''
                     }
                     onChange={(e) =>
-                      setForm({
+                      updateForm({
                         ...form,
                         pincode_rules: {
                           ...(form.pincode_rules || {}),
@@ -419,7 +459,7 @@ export function AdminSettings() {
                         : form.pincode_rules?.blocked_prefixes || ''
                     }
                     onChange={(e) =>
-                      setForm({
+                      updateForm({
                         ...form,
                         pincode_rules: {
                           ...(form.pincode_rules || {}),
@@ -445,7 +485,7 @@ export function AdminSettings() {
                 type="checkbox"
                 checked={form.send_order_confirmation_email !== false}
                 onChange={(e) =>
-                  setForm({ ...form, send_order_confirmation_email: e.target.checked })
+                  updateForm({ ...form, send_order_confirmation_email: e.target.checked })
                 }
               />
               <span>Send order confirmation email automatically</span>
@@ -455,7 +495,7 @@ export function AdminSettings() {
                 type="checkbox"
                 checked={form.send_payment_receipt_email !== false}
                 onChange={(e) =>
-                  setForm({ ...form, send_payment_receipt_email: e.target.checked })
+                  updateForm({ ...form, send_payment_receipt_email: e.target.checked })
                 }
               />
               <span>Send Razorpay payment receipt email on webhook capture</span>
@@ -501,7 +541,7 @@ export function AdminSettings() {
               <input
                 type="checkbox"
                 checked={Boolean(form.enable_razorpay)}
-                onChange={(e) => setForm({ ...form, enable_razorpay: e.target.checked })}
+                onChange={(e) => updateForm({ ...form, enable_razorpay: e.target.checked })}
               />
               <span className="font-medium">Razorpay (UPI / Cards / Netbanking)</span>
             </label>
@@ -509,7 +549,7 @@ export function AdminSettings() {
               <input
                 type="checkbox"
                 checked={Boolean(form.enable_stripe)}
-                onChange={(e) => setForm({ ...form, enable_stripe: e.target.checked })}
+                onChange={(e) => updateForm({ ...form, enable_stripe: e.target.checked })}
               />
               <span className="font-medium">Stripe Checkout (Test Dashboard Sync)</span>
             </label>
@@ -517,7 +557,7 @@ export function AdminSettings() {
               <input
                 type="checkbox"
                 checked={Boolean(form.enable_cod)}
-                onChange={(e) => setForm({ ...form, enable_cod: e.target.checked })}
+                onChange={(e) => updateForm({ ...form, enable_cod: e.target.checked })}
               />
               <span className="font-medium">Cash on Delivery (COD)</span>
             </label>

@@ -3,6 +3,12 @@ import { Shield, KeyRound, Check, AlertCircle } from 'lucide-react';
 import { useAuthStore } from '../../stores/authStore';
 import { isSupabaseConfigured } from '../../lib/supabase';
 import { STAFF_PERMISSION_DEFS } from '../../utils/commerce';
+import {
+  formatIndianPhoneE164,
+  sanitizeIndianPhoneInput,
+  validateFullName,
+  validateIndianPhone,
+} from '../../utils/validation';
 
 export function StaffProfile() {
   const user = useAuthStore((s) => s.user);
@@ -25,7 +31,20 @@ export function StaffProfile() {
   const handleSaveProfile = async (e) => {
     e.preventDefault();
     setProfileNotice({ type: '', text: '' });
-    const res = await updateProfile(form);
+    const nameRes = validateFullName(form.full_name);
+    if (!nameRes.valid) {
+      setProfileNotice({ type: 'error', text: nameRes.error });
+      return;
+    }
+    const phoneRes = validateIndianPhone(form.phone, { required: false });
+    if (!phoneRes.valid) {
+      setProfileNotice({ type: 'error', text: phoneRes.error });
+      return;
+    }
+    const res = await updateProfile({
+      full_name: nameRes.value,
+      phone: phoneRes.value ? formatIndianPhoneE164(phoneRes.value) : '',
+    });
     if (res.ok) {
       setProfileNotice({ type: 'ok', text: 'Staff profile contact details updated.' });
     } else {
@@ -116,8 +135,14 @@ export function StaffProfile() {
                 Phone
               </label>
               <input
-                value={form.phone}
-                onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                type="tel"
+                inputMode="numeric"
+                maxLength={10}
+                value={sanitizeIndianPhoneInput(form.phone)}
+                onChange={(e) =>
+                  setForm({ ...form, phone: sanitizeIndianPhoneInput(e.target.value) })
+                }
+                placeholder="10-digit mobile (9845011223)"
                 className="w-full px-3 py-2 font-mono border border-[#E5E5E0] focus:outline-none focus:border-[#111111]"
               />
             </div>

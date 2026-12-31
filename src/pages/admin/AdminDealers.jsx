@@ -2,6 +2,11 @@ import React, { useState } from 'react';
 import { Plus, Trash2, Building2 } from 'lucide-react';
 import { useStoreData } from '../../stores/storeData';
 import { INDIAN_STATES } from '../../utils/commerce';
+import {
+  validateBusinessPhone,
+  validateEmail,
+  validateGstin,
+} from '../../utils/validation';
 
 export function AdminDealers() {
   const dealers = useStoreData((s) => s.dealers) || [];
@@ -11,6 +16,7 @@ export function AdminDealers() {
   const deleteDealer = useStoreData((s) => s.deleteDealer);
 
   const [showAdd, setShowAdd] = useState(false);
+  const [formError, setFormError] = useState('');
   const [form, setForm] = useState({
     name: '',
     contact_person: '',
@@ -24,7 +30,23 @@ export function AdminDealers() {
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    addDealer(form);
+    setFormError('');
+    const gstRes = validateGstin(form.gstin, { required: true });
+    if (!gstRes.valid) {
+      setFormError(gstRes.error);
+      return;
+    }
+    const emailRes = validateEmail(form.email, { required: true });
+    if (!emailRes.valid) {
+      setFormError(emailRes.error);
+      return;
+    }
+    const phoneRes = validateBusinessPhone(form.phone, { required: false });
+    if (!phoneRes.valid) {
+      setFormError(phoneRes.error);
+      return;
+    }
+    addDealer({ ...form, gstin: gstRes.value, email: emailRes.value });
     setShowAdd(false);
     setForm({
       name: '',
@@ -61,6 +83,11 @@ export function AdminDealers() {
           onSubmit={handleSubmit}
           className="bg-white border border-[#E5E5E0] p-6 space-y-4 text-xs"
         >
+          {formError && (
+            <p className="p-2.5 bg-red-50 border border-red-200 text-red-700 font-mono text-[11px]">
+              {formError}
+            </p>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <input
               required
@@ -78,9 +105,15 @@ export function AdminDealers() {
             />
             <input
               required
-              placeholder="GSTIN (e.g. 29AAACA...)"
+              maxLength={15}
+              placeholder="15-Digit GSTIN (e.g. 29AAACA9182K1Z3)"
               value={form.gstin}
-              onChange={(e) => setForm({ ...form, gstin: e.target.value })}
+              onChange={(e) =>
+                setForm({
+                  ...form,
+                  gstin: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 15),
+                })
+              }
               className="px-3 py-2 font-mono uppercase border border-[#E5E5E0]"
             />
           </div>
@@ -94,7 +127,9 @@ export function AdminDealers() {
               className="px-3 py-2 border border-[#E5E5E0]"
             />
             <input
-              placeholder="Phone"
+              type="tel"
+              maxLength={15}
+              placeholder="Phone (10 digits)"
               value={form.phone}
               onChange={(e) => setForm({ ...form, phone: e.target.value })}
               className="px-3 py-2 font-mono border border-[#E5E5E0]"

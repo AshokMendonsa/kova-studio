@@ -15,6 +15,14 @@ import {
 } from 'lucide-react';
 import { KovaLogo } from './KovaLogo';
 import { formatINR } from '../utils/commerce';
+import {
+  sanitizeDigits,
+  validateCardExpiry,
+  validateCardNumber,
+  validateCvv,
+  validateOtp,
+  validateUpiVpa,
+} from '../utils/validation';
 
 const UPI_APPS = [
   { id: 'gpay', name: 'Google Pay', short: 'GPay' },
@@ -155,19 +163,25 @@ export function PaymentTerminalModal({
   };
 
   const handleVerifyVpa = () => {
-    if (!vpa.includes('@') || vpa.trim().length < 5) {
-      setErrorMsg('Enter a valid UPI ID (e.g. name@okicici).');
+    const res = validateUpiVpa(vpa, { required: true });
+    if (!res.valid) {
+      setVpaVerified(false);
+      setErrorMsg(res.error);
       return;
     }
+    setVpa(res.value);
     setErrorMsg('');
     setVpaVerified(true);
   };
 
   const handleSendCollect = () => {
-    const resolvedVpa = vpa.includes('@') ? vpa.trim() : 'arjun.kova@okicici';
-    if (resolvedVpa !== vpa) {
-      setVpa(resolvedVpa);
+    const res = validateUpiVpa(vpa, { required: true });
+    if (!res.valid) {
+      setVpaVerified(false);
+      setErrorMsg(res.error);
+      return;
     }
+    setVpa(res.value);
     setVpaVerified(true);
     setErrorMsg('');
     setVpaCollectSent(true);
@@ -175,21 +189,25 @@ export function PaymentTerminalModal({
 
   const handleCardSubmit = (e) => {
     e.preventDefault();
-    const digits = cardNumber.replace(/\D/g, '');
-    if (digits.length < 13) {
-      setCardNumber('4242 4242 4242 4242');
+    const cardRes = validateCardNumber(cardNumber);
+    if (!cardRes.valid) {
+      setErrorMsg(cardRes.error);
+      return;
     }
-    if (!cardName.trim()) {
-      setCardName(draftOrder?.customer_name || 'Aarav Mehta');
+    if (!cardName.trim() || cardName.trim().length < 2) {
+      setErrorMsg('Please enter the cardholder name.');
+      return;
     }
-    if (!/^\d{2}\/\d{2}$/.test(cardExpiry)) {
-      setCardExpiry('12/29');
+    const expRes = validateCardExpiry(cardExpiry);
+    if (!expRes.valid) {
+      setErrorMsg(expRes.error);
+      return;
     }
-    if (cardCvv.length < 3) {
-      setCardCvv('424');
-    }
-    if (!otp.trim()) {
-      setOtp('123456');
+    const isAmex = detectCardNetwork(cardNumber) === 'AMEX';
+    const cvvRes = validateCvv(cardCvv, isAmex);
+    if (!cvvRes.valid) {
+      setErrorMsg(cvvRes.error);
+      return;
     }
     setErrorMsg('');
     setCardStep('3ds');
@@ -197,12 +215,14 @@ export function PaymentTerminalModal({
 
   const handleVerifyOtp = (e) => {
     e.preventDefault();
-    const resolvedCard = cardNumber.replace(/\D/g, '').length >= 13 ? cardNumber : '4242 4242 4242 4242';
-    if (otp.trim().length < 4) {
-      setOtp('123456');
+    const otpRes = validateOtp(otp, 6);
+    if (!otpRes.valid) {
+      setErrorMsg(otpRes.error);
+      return;
     }
-    const network = detectCardNetwork(resolvedCard);
-    const last4 = resolvedCard.replace(/\D/g, '').slice(-4);
+    setErrorMsg('');
+    const network = detectCardNetwork(cardNumber);
+    const last4 = cardNumber.replace(/\D/g, '').slice(-4);
     completeWithReference(`card_${network.toLowerCase()}`, `${network} •••• ${last4}`);
   };
 
@@ -515,8 +535,13 @@ export function PaymentTerminalModal({
                     </div>
                     <input
                       required
+                      inputMode="numeric"
+                      maxLength={19}
                       value={cardNumber}
-                      onChange={(e) => setCardNumber(formatCardNumber(e.target.value))}
+                      onChange={(e) => {
+                        setCardNumber(formatCardNumber(e.target.value));
+                        if (errorMsg) setErrorMsg('');
+                      }}
                       placeholder="4242 4242 4242 4242"
                       className="w-full px-3 py-2.5 font-mono border border-[#E5E5E0] focus:outline-none focus:border-[#111111]"
                     />
@@ -542,8 +567,13 @@ export function PaymentTerminalModal({
                       </label>
                       <input
                         required
+                        inputMode="numeric"
+                        maxLength={5}
                         value={cardExpiry}
-                        onChange={(e) => setCardExpiry(formatExpiry(e.target.value))}
+                        onChange={(e) => {
+                          setCardExpiry(formatExpiry(e.target.value));
+                          if (errorMsg) setErrorMsg('');
+                        }}
                         placeholder="12/29"
                         className="w-full px-3 py-2.5 font-mono border border-[#E5E5E0] focus:outline-none focus:border-[#111111]"
                       />
@@ -555,9 +585,13 @@ export function PaymentTerminalModal({
                       <input
                         required
                         type="password"
-                        maxLength={4}
+                        inputMode="numeric"
+                        maxLength={detectCardNetwork(cardNumber) === 'AMEX' ? 4 : 3}
                         value={cardCvv}
-                        onChange={(e) => setCardCvv(e.target.value.replace(/\D/g, ''))}
+                        onChange={(e) => {
+                          setCardCvv(sanitizeDigits(e.target.value, detectCardNetwork(cardNumber) === 'AMEX' ? 4 : 3));
+                          if (errorMsg) setErrorMsg('');
+                        }}
                         placeholder="•••"
                         className="w-full px-3 py-2.5 font-mono border border-[#E5E5E0] focus:outline-none focus:border-[#111111]"
                       />
@@ -588,9 +622,13 @@ export function PaymentTerminalModal({
                   <div className="flex gap-2">
                     <input
                       required
+                      inputMode="numeric"
                       maxLength={6}
                       value={otp}
-                      onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
+                      onChange={(e) => {
+                        setOtp(sanitizeDigits(e.target.value, 6));
+                        if (errorMsg) setErrorMsg('');
+                      }}
                       placeholder="123456"
                       className="flex-1 px-3 py-2.5 font-mono text-center tracking-[0.3em] border border-[#E5E5E0] focus:outline-none focus:border-[#111111]"
                     />

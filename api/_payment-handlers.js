@@ -10,6 +10,7 @@ import { buildSupabaseServiceHeaders } from './_supabase.js';
 import {
   buildSellerSnapshot,
   calculateOrderTotalsServer,
+  validatePhoneServer,
   validatePincodeDeliveryServer,
 } from './_commerce.js';
 
@@ -43,6 +44,124 @@ function toUrlSearchParams(params) {
   return searchParams;
 }
 
+async function computeAuthoritativeStripeOrder(body, env = process.env) {
+  const {
+    totalAmount: clientTotalAmount,
+    customerPhone,
+    shippingAddress,
+    shippingSpeed = 'standard',
+    couponCode,
+    items,
+    taxType: clientTaxType,
+    totalTax: clientTotalTax,
+  } = body || {};
+
+  const sb = getSupabaseEnv(env);
+  const storeSettings = await fetchStoreSettingsServer(sb);
+
+  if (shippingAddress?.pincode) {
+    const pinCheck = validatePincodeDeliveryServer(shippingAddress.pincode, storeSettings);
+    if (!pinCheck.valid) {
+      return { error: { status: 400, data: { error: pinCheck.reason } } };
+    }
+  }
+  if (customerPhone) {
+    const phoneCheck = validatePhoneServer(customerPhone, { required: false });
+    if (!phoneCheck.valid) {
+      return { error: { status: 400, data: { error: phoneCheck.reason } } };
+    }
+  }
+
+  let amountInr = Number(clientTotalAmount || 0);
+  let taxType = clientTaxType || 'CGST_SGST';
+  let totalTax = Number(clientTotalTax ?? 0);
+  let verifiedServerSide = false;
+
+  if (sb.url && sb.serviceKey && Array.isArray(items) && items.length > 0) {
+    const prodRes = await sbRequest(
+      sb,
+      'products?select=id,sku,name,price_inr,gst_rate,hsn_code,stock'
+    );
+    const dbProducts = Array.isArray(prodRes.data) ? prodRes.data : [];
+    const prodById = new Map(dbProducts.map((p) => [p.id, p]));
+    const prodBySku = new Map(dbProducts.map((p) => [p.sku, p]));
+
+    for (const item of items) {
+      const qty = Math.max(1, Number(item.quantity || 1));
+      const dbProd =
+        prodById.get(item.id) || prodById.get(item.product_id) || prodBySku.get(item.sku);
+      if (
+        dbProd &&
+        dbProd.stock !== undefined &&
+        dbProd.stock !== null &&
+        Number(dbProd.stock) < qty
+      ) {
+        return {
+          error: {
+            status: 409,
+            data: {
+              error: `Insufficient stock for ${dbProd.name} (requested ${qty}, available ${dbProd.stock}).`,
+            },
+          },
+        };
+      }
+    }
+
+    const resolvedItems = items.map((item) => {
+      const dbProd =
+        prodById.get(item.id) || prodById.get(item.product_id) || prodBySku.get(item.sku);
+      return {
+        product_id: dbProd?.id || item.product_id || item.id || null,
+        product_name: dbProd?.name || item.name || item.product_name || 'KOVA Object',
+        sku: item.variantSku || item.sku || dbProd?.sku || 'KOVA-SKU',
+        variant_name: item.variantName || item.variant_name || 'Standard',
+        hsn_code: dbProd?.hsn_code || item.hsn_code || '8504',
+        gst_rate: Number(
+          dbProd?.gst_rate ?? item.gst_rate ?? storeSettings?.default_gst_rate ?? 18
+        ),
+        unit_price: Number(dbProd?.price_inr ?? item.price_inr ?? item.unit_price ?? 0),
+        quantity: Math.max(1, Number(item.quantity || 1)),
+      };
+    });
+
+    let couponObj = null;
+    if (couponCode) {
+      const cRes = await sbRequest(
+        sb,
+        `coupons?code=eq.${encodeURIComponent(String(couponCode).trim().toUpperCase())}&select=*`
+      );
+      if (Array.isArray(cRes.data) && cRes.data[0]) couponObj = cRes.data[0];
+    }
+
+    const serverTotals = calculateOrderTotalsServer({
+      items: resolvedItems,
+      coupon: couponObj,
+      customerState: shippingAddress?.state || storeSettings?.store_state || 'Karnataka',
+      zone: shippingAddress?.zone || 'Metro',
+      shippingSpeed,
+      storeSettings,
+    });
+
+    amountInr = serverTotals.totalAmount;
+    taxType = serverTotals.taxType;
+    totalTax = serverTotals.totalTax;
+    verifiedServerSide = true;
+  }
+
+  const amountPaise = Math.round(Number(amountInr) * 100);
+  if (!amountPaise || amountPaise < 100) {
+    return { error: { status: 400, data: { error: 'Invalid order total amount.' } } };
+  }
+
+  return {
+    amountPaise,
+    amountInr,
+    taxType,
+    totalTax,
+    verifiedServerSide,
+  };
+}
+
 export async function createStripeCheckoutSession(body, env = process.env) {
   const secretKey = env.STRIPE_SECRET_KEY?.trim();
   if (!secretKey) {
@@ -53,35 +172,31 @@ export async function createStripeCheckoutSession(body, env = process.env) {
   }
 
   const {
-    origin,
     orderNumber,
     invoiceNumber,
     customerName,
     customerEmail,
-    totalAmount,
     itemsSummary,
-    taxType,
-    totalTax,
     couponCode,
     paymentMethodTypes,
     preferredMethod,
   } = body;
 
-  const amountPaise = Math.round(Number(totalAmount) * 100);
-  if (!amountPaise || amountPaise < 100) {
-    return { status: 400, data: { error: 'Invalid order total amount.' } };
-  }
+  const computed = await computeAuthoritativeStripeOrder(body, env);
+  if (computed.error) return computed.error;
+  const { amountPaise, taxType, totalTax, verifiedServerSide } = computed;
 
   const allowedTypes = Array.isArray(paymentMethodTypes)
     ? paymentMethodTypes.filter((m) => m === 'card' || m === 'upi')
     : [];
   const activePaymentMethodTypes = allowedTypes.length > 0 ? allowedTypes : ['card', 'upi'];
 
-  const resolvedOrigin = getServerAppUrl(env) || origin;
+  // Lock redirect URLs strictly to canonical server app URL (prevents open redirects)
+  const resolvedOrigin = getServerAppUrl(env);
   const payload = toUrlSearchParams({
     mode: 'payment',
-    success_url: `${origin || resolvedOrigin}/checkout?stripe_session_id={CHECKOUT_SESSION_ID}`,
-    cancel_url: `${origin || resolvedOrigin}/checkout?stripe_cancelled=1`,
+    success_url: `${resolvedOrigin}/checkout?stripe_session_id={CHECKOUT_SESSION_ID}`,
+    cancel_url: `${resolvedOrigin}/checkout?stripe_cancelled=1`,
     customer_email: customerEmail || undefined,
     client_reference_id: orderNumber,
     payment_method_types: activePaymentMethodTypes,
@@ -108,12 +223,14 @@ export async function createStripeCheckoutSession(body, env = process.env) {
         gst_amount_inr: String(totalTax ?? 0),
         coupon_code: couponCode || 'NONE',
         payment_channel: preferredMethod || activePaymentMethodTypes.join(','),
+        server_verified_total: String(verifiedServerSide),
       },
     },
     metadata: {
       order_number: orderNumber,
       invoice_number: invoiceNumber,
       requested_method: preferredMethod || activePaymentMethodTypes.join(','),
+      server_verified_total: String(verifiedServerSide),
     },
   });
 
@@ -208,18 +325,14 @@ export async function createStripePaymentIntent(body, env = process.env) {
     customerEmail,
     customerPhone,
     shippingAddress,
-    totalAmount,
-    taxType,
-    totalTax,
     couponCode,
     paymentMethodTypes,
     preferredMethod,
   } = body;
 
-  const amountPaise = Math.round(Number(totalAmount) * 100);
-  if (!amountPaise || amountPaise < 100) {
-    return { status: 400, data: { error: 'Invalid order total amount.' } };
-  }
+  const computed = await computeAuthoritativeStripeOrder(body, env);
+  if (computed.error) return computed.error;
+  const { amountPaise, taxType, totalTax, verifiedServerSide } = computed;
 
   const allowedTypes = Array.isArray(paymentMethodTypes)
     ? paymentMethodTypes.filter((m) => m === 'card' || m === 'upi')
@@ -240,6 +353,7 @@ export async function createStripePaymentIntent(body, env = process.env) {
       gst_amount_inr: String(totalTax ?? 0),
       coupon_code: couponCode || 'NONE',
       payment_channel: preferredMethod || activePaymentMethodTypes.join(','),
+      server_verified_total: String(verifiedServerSide),
     },
   };
 
@@ -911,11 +1025,17 @@ export async function createRazorpayOrder(body, env = process.env, req = null) {
     requestedCurrency || storeSettings?.currency_code || 'INR'
   ).toUpperCase();
 
-  // Validate pincode serviceability if shipping address provided
+  // Validate pincode serviceability and phone format if provided
   if (shippingAddress?.pincode) {
     const pinCheck = validatePincodeDeliveryServer(shippingAddress.pincode, storeSettings);
     if (!pinCheck.valid) {
       return { status: 400, data: { error: pinCheck.reason } };
+    }
+  }
+  if (customerPhone) {
+    const phoneCheck = validatePhoneServer(customerPhone, { required: false });
+    if (!phoneCheck.valid) {
+      return { status: 400, data: { error: phoneCheck.reason } };
     }
   }
 
