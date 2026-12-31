@@ -2302,6 +2302,22 @@ export function CheckoutPage() {
                 <span>Verified Pay</span>
               </div>
             </div>
+
+            <p className="text-[10px] text-center text-[#6B6B6B] leading-relaxed">
+              By placing this order you agree to our{' '}
+              <Link to="/policies/terms" className="underline hover:text-[#111111]">
+                Terms
+              </Link>
+              ,{' '}
+              <Link to="/policies/privacy" className="underline hover:text-[#111111]">
+                Privacy Policy
+              </Link>{' '}
+              &amp;{' '}
+              <Link to="/policies/returns" className="underline hover:text-[#111111]">
+                14-Day Return Policy
+              </Link>
+              .
+            </p>
           </div>
         </div>
       </form>

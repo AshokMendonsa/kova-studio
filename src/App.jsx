@@ -15,6 +15,7 @@ const ProductDetailPage = lazyWithRetry(() => import('./pages/storefront/Product
 const CheckoutPage = lazyWithRetry(() => import('./pages/storefront/CheckoutPage'));
 const AccountPage = lazyWithRetry(() => import('./pages/storefront/AccountPage'));
 const TrackOrderPage = lazyWithRetry(() => import('./pages/storefront/TrackOrderPage'));
+const PolicyPage = lazyWithRetry(() => import('./pages/storefront/PolicyPage'));
 
 const AdminLayout = lazyWithRetry(() => import('./pages/admin/AdminLayout'));
 const AdminOverview = lazyWithRetry(() => import('./pages/admin/AdminOverview'));
@@ -71,6 +72,8 @@ export function App() {
             <Route path="/account" element={<AccountPage />} />
             <Route path="/track-order" element={<TrackOrderPage />} />
             <Route path="/track-order/:orderNumber" element={<TrackOrderPage />} />
+            <Route path="/policies" element={<PolicyPage />} />
+            <Route path="/policies/:section" element={<PolicyPage />} />
           </Route>
 
           {/* Admin Panel (Admin role only) */}

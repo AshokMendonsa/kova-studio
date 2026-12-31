@@ -91,15 +91,37 @@ export function Footer() {
         </div>
       </div>
 
-      <div className="border-t border-[#E5E5E0] px-4 sm:px-6 lg:px-8 pr-16 sm:pr-16 lg:pr-16 py-5 max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-[11px] font-mono text-[#6B6B6B]">
-        <span>© {new Date().getFullYear()} KOVA STUDIO. ALL RIGHTS RESERVED.</span>
-        <div className="flex items-center gap-4">
-          <Link to="/staff" className="hover:text-[#111111]">
-            Staff Portal
+      <div className="border-t border-[#E5E5E0] px-4 sm:px-6 lg:px-8 pr-16 sm:pr-16 lg:pr-16 py-5 max-w-7xl mx-auto flex flex-col gap-3 text-[11px] font-mono text-[#6B6B6B]">
+        <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-5 gap-y-2 text-[10px] uppercase tracking-[0.08em]">
+          <Link to="/policies/privacy" className="hover:text-[#111111] hover:underline">
+            Privacy
           </Link>
-          <Link to="/admin" className="hover:text-[#111111]">
-            Admin Console
+          <Link to="/policies/terms" className="hover:text-[#111111] hover:underline">
+            Terms
           </Link>
+          <Link to="/policies/shipping" className="hover:text-[#111111] hover:underline">
+            Shipping
+          </Link>
+          <Link to="/policies/returns" className="hover:text-[#111111] hover:underline">
+            Returns &amp; Refunds
+          </Link>
+          <Link to="/policies/warranty" className="hover:text-[#111111] hover:underline">
+            Warranty
+          </Link>
+          <Link to="/policies/gst-billing" className="hover:text-[#111111] hover:underline">
+            GST &amp; Legal
+          </Link>
+        </div>
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-2 pt-2 border-t border-[#E5E5E0]">
+          <span>© {new Date().getFullYear()} KOVA STUDIO. ALL RIGHTS RESERVED.</span>
+          <div className="flex items-center gap-4">
+            <Link to="/staff" className="hover:text-[#111111]">
+              Staff Portal
+            </Link>
+            <Link to="/admin" className="hover:text-[#111111]">
+              Admin Console
+            </Link>
+          </div>
         </div>
       </div>
     </footer>

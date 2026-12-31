@@ -249,10 +249,21 @@ export default defineConfig({
   build: {
     rollupOptions: {
       output: {
-        manualChunks: {
-          'react-vendor': ['react', 'react-dom', 'react-router-dom', 'zustand'],
-          'motion-vendor': ['framer-motion', 'lucide-react'],
-          'supabase-vendor': ['@supabase/supabase-js'],
+        manualChunks(id) {
+          if (id.includes('/src/data/') || id.includes('\\src\\data\\')) {
+            return 'catalog-vendor';
+          }
+          if (id.includes('node_modules')) {
+            if (/react-dom|react-router-dom|\/react\/|zustand/.test(id.replace(/\\/g, '/'))) {
+              return 'react-vendor';
+            }
+            if (/framer-motion|lucide-react/.test(id)) {
+              return 'motion-vendor';
+            }
+            if (/@supabase/.test(id)) {
+              return 'supabase-vendor';
+            }
+          }
         },
       },
     },

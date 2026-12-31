@@ -1,12 +1,24 @@
 import React, { useState, useEffect } from 'react';
 import { KovaLogo } from './KovaLogo';
 
-function optimizeImageUrl(rawSrc) {
+function optimizeImageUrl(rawSrc, maxWidth = 800) {
   if (!rawSrc || typeof rawSrc !== 'string') return rawSrc;
   if (!rawSrc.includes('images.unsplash.com/')) return rawSrc;
-  if (rawSrc.includes('auto=format')) return rawSrc;
-  const sep = rawSrc.includes('?') ? '&' : '?';
-  return `${rawSrc}${sep}auto=format&q=80`;
+  let url = rawSrc;
+  if (/[?&]w=\d+/.test(url) && maxWidth) {
+    url = url.replace(/([?&])w=\d+/, `$1w=${maxWidth}`);
+  } else if (maxWidth) {
+    url += `${url.includes('?') ? '&' : '?'}w=${maxWidth}`;
+  }
+  if (!url.includes('auto=format')) {
+    url += `${url.includes('?') ? '&' : '?'}auto=format`;
+  }
+  if (!/[?&]q=\d+/.test(url)) {
+    url += '&q=75';
+  } else {
+    url = url.replace(/([?&])q=\d+/, '$1q=75');
+  }
+  return url;
 }
 
 /**
@@ -21,9 +33,10 @@ export function SafeImage({
   loading = 'lazy',
   decoding = 'async',
   fetchPriority,
+  maxWidth = 800,
   ...props
 }) {
-  const optimizedSrc = optimizeImageUrl(src);
+  const optimizedSrc = optimizeImageUrl(src, maxWidth);
   const [hasError, setHasError] = useState(!optimizedSrc);
 
   useEffect(() => {

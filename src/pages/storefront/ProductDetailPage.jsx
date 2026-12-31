@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useSearchParams, useNavigate, Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { ChevronDown, Check, ArrowLeft, ShieldCheck, Heart, Scale, Share2, Zap } from 'lucide-react';
+import { ChevronDown, Check, ArrowLeft, ShieldCheck, Heart, Scale, Share2, Zap, Truck, RotateCcw, Award } from 'lucide-react';
+import { getProductTechnicalDetails } from '../../utils/productSpecs';
 import { useStoreData } from '../../stores/storeData';
 import { useCartStore } from '../../stores/cartStore';
 import { useUserPrefsStore, formatConfiguredPrice } from '../../stores/userPrefsStore';
@@ -120,47 +121,135 @@ export function ProductDetailPage() {
     navigate('/checkout');
   };
 
+  const techDetails = getProductTechnicalDetails(product, storeSettings);
+
   const accordions = [
     {
       id: 'specs',
-      title: 'Specifications',
+      title: 'Technical Specifications & Compliance',
       content: (
         <dl className="divide-y divide-[#E5E5E0] text-xs">
-          {(product.specs || []).map((spec) => (
+          {techDetails.enrichedSpecs.map((spec) => (
             <div key={spec.label} className="py-2.5 flex justify-between gap-4">
               <dt className="text-[#6B6B6B]">{spec.label}</dt>
               <dd className="font-mono text-right text-[#111111]">{spec.value}</dd>
             </div>
           ))}
-          <div className="py-2.5 flex justify-between gap-4">
-            <dt className="text-[#6B6B6B]">HSN / GST Category</dt>
-            <dd className="font-mono text-right text-[#111111]">
-              HSN {product.hsn_code} ({product.gst_rate}% GST incl.)
-            </dd>
-          </div>
         </dl>
       ),
     },
     {
-      id: 'materials',
-      title: 'Materials',
+      id: 'box',
+      title: "What's in the Box",
       content: (
-        <p className="text-xs text-[#6B6B6B] leading-relaxed">
-          {product.materials || 'Precision CNC-machined architectural finishes.'}
-        </p>
+        <ul className="list-disc pl-5 space-y-1.5 text-xs text-[#6B6B6B]">
+          {techDetails.boxContents.map((item) => (
+            <li key={item}>{item}</li>
+          ))}
+        </ul>
+      ),
+    },
+    {
+      id: 'warranty',
+      title: `Warranty & Coverage (${techDetails.warrantyYears})`,
+      content: (
+        <div className="space-y-3 text-xs text-[#6B6B6B] leading-relaxed">
+          <p className="text-[#111111] font-medium">{techDetails.warrantyTitle}</p>
+          <p>{techDetails.warrantySummary}</p>
+          <div>
+            <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#111111] mb-1">
+              Not Covered
+            </p>
+            <ul className="list-disc pl-5 space-y-1">
+              {techDetails.warrantyExclusions.map((ex) => (
+                <li key={ex}>{ex}</li>
+              ))}
+            </ul>
+          </div>
+          <p>
+            Claim support:{' '}
+            <span className="font-mono text-[#111111]">{techDetails.manufacturerInfo.email}</span>{' '}
+            ·{' '}
+            <Link to="/policies/warranty" className="underline text-[#111111]">
+              Full Warranty Policy
+            </Link>
+          </p>
+        </div>
+      ),
+    },
+    {
+      id: 'materials',
+      title: 'Materials & Care Guide',
+      content: (
+        <div className="space-y-2.5 text-xs text-[#6B6B6B] leading-relaxed">
+          <p>
+            <strong className="text-[#111111]">Construction:</strong>{' '}
+            {product.materials || 'Precision CNC-machined architectural finishes.'}
+          </p>
+          <p>
+            <strong className="text-[#111111]">Care:</strong> {techDetails.careGuide}
+          </p>
+        </div>
       ),
     },
     {
       id: 'shipping',
-      title: 'Shipping & Returns',
+      title: 'Shipping, GST Invoice & Returns',
       content: (
-        <p className="text-xs text-[#6B6B6B] leading-relaxed">
-          Complimentary insured delivery on orders above{' '}
-          <span className="font-mono text-[#111111]">
-            {formatINR(storeSettings.free_shipping_threshold)}
-          </span>
-          . 14-day unopened studio return window and 2-year hardware replacement warranty.
-        </p>
+        <div className="space-y-2 text-xs text-[#6B6B6B] leading-relaxed">
+          <p>
+            <strong className="text-[#111111]">{techDetails.dispatchSla}.</strong> Complimentary
+            insured delivery on orders above{' '}
+            <span className="font-mono text-[#111111]">
+              {formatINR(storeSettings.free_shipping_threshold)}
+            </span>
+            .
+          </p>
+          <p>
+            {techDetails.returnDays}-day return/replacement window for unused items in original
+            packaging. Refunds return to the original payment method within 5–7 business days.
+          </p>
+          <p className="pt-1 flex flex-wrap gap-3 font-mono text-[10px] uppercase">
+            <Link to="/policies/shipping" className="underline text-[#111111]">
+              Shipping Policy
+            </Link>
+            <Link to="/policies/returns" className="underline text-[#111111]">
+              Returns &amp; Refunds
+            </Link>
+          </p>
+        </div>
+      ),
+    },
+    {
+      id: 'legal',
+      title: 'Legal & Manufacturer Disclosures',
+      content: (
+        <dl className="divide-y divide-[#E5E5E0] text-xs">
+          <div className="py-2 flex justify-between gap-4">
+            <dt className="text-[#6B6B6B]">Marketed &amp; Sold By</dt>
+            <dd className="text-right text-[#111111]">{techDetails.manufacturerInfo.legalName}</dd>
+          </div>
+          <div className="py-2 flex justify-between gap-4">
+            <dt className="text-[#6B6B6B]">GSTIN</dt>
+            <dd className="font-mono text-right text-[#111111]">{techDetails.manufacturerInfo.gstin}</dd>
+          </div>
+          <div className="py-2 flex justify-between gap-4">
+            <dt className="text-[#6B6B6B]">Registered Office</dt>
+            <dd className="text-right text-[#111111] max-w-[260px]">
+              {techDetails.manufacturerInfo.address}
+            </dd>
+          </div>
+          <div className="py-2 flex justify-between gap-4">
+            <dt className="text-[#6B6B6B]">Country of Origin</dt>
+            <dd className="text-right text-[#111111]">{techDetails.manufacturerInfo.origin}</dd>
+          </div>
+          <div className="py-2 flex justify-between gap-4">
+            <dt className="text-[#6B6B6B]">Grievance Contact</dt>
+            <dd className="font-mono text-right text-[#111111]">
+              {techDetails.manufacturerInfo.email}
+            </dd>
+          </div>
+        </dl>
       ),
     },
   ];
@@ -187,6 +276,10 @@ export function ProductDetailPage() {
               src={activeMainImg}
               alt={`${product.name} — ${activeVariant.name}`}
               style={preview.imageStyle}
+              loading="eager"
+              decoding="sync"
+              fetchPriority="high"
+              maxWidth={1000}
               className="w-full h-full object-cover transition-all duration-300"
             />
             {preview.tintStyle && (
@@ -401,9 +494,31 @@ export function ProductDetailPage() {
               </button>
             </div>
 
-            <div className="flex items-center gap-2 text-xs text-[#6B6B6B]">
-              <ShieldCheck className="w-4 h-4 text-[#2D4A3E] shrink-0" />
-              <span>GST Tax Invoice provided automatically upon order confirmation.</span>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+              <div className="p-2.5 bg-[#FAF9F6] border border-[#E5E5E0] text-center space-y-1">
+                <Award className="w-3.5 h-3.5 mx-auto text-[#2D4A3E]" />
+                <p className="font-mono text-[9px] uppercase tracking-[0.06em] text-[#111111]">
+                  {techDetails.warrantyYears} Warranty
+                </p>
+              </div>
+              <div className="p-2.5 bg-[#FAF9F6] border border-[#E5E5E0] text-center space-y-1">
+                <ShieldCheck className="w-3.5 h-3.5 mx-auto text-[#2D4A3E]" />
+                <p className="font-mono text-[9px] uppercase tracking-[0.06em] text-[#111111]">
+                  GST Invoice
+                </p>
+              </div>
+              <div className="p-2.5 bg-[#FAF9F6] border border-[#E5E5E0] text-center space-y-1">
+                <Truck className="w-3.5 h-3.5 mx-auto text-[#2D4A3E]" />
+                <p className="font-mono text-[9px] uppercase tracking-[0.06em] text-[#111111]">
+                  24h Dispatch
+                </p>
+              </div>
+              <div className="p-2.5 bg-[#FAF9F6] border border-[#E5E5E0] text-center space-y-1">
+                <RotateCcw className="w-3.5 h-3.5 mx-auto text-[#2D4A3E]" />
+                <p className="font-mono text-[9px] uppercase tracking-[0.06em] text-[#111111]">
+                  {techDetails.returnDays}-Day Return
+                </p>
+              </div>
             </div>
 
             {/* Collapsible Accordions */}

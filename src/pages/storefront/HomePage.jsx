@@ -114,11 +114,13 @@ export function HomePage() {
             <SafeImage
               src={
                 hero.image_url ||
-                'https://images.unsplash.com/photo-1593062096033-9a26b09da705?auto=format&fit=crop&w=1400&q=85'
+                'https://images.unsplash.com/photo-1593062096033-9a26b09da705?auto=format&fit=crop&w=1200&q=75'
               }
               alt="KOVA Minimalist Workspace"
               loading="eager"
+              decoding="sync"
               fetchPriority="high"
+              maxWidth={1100}
               className="w-full h-full object-cover"
             />
             <div className="absolute bottom-4 left-4 bg-white/95 border border-[#E5E5E0] px-3.5 py-2">

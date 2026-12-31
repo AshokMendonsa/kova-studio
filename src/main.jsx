@@ -25,5 +25,5 @@ requestAnimationFrame(() => {
   loader.classList.add('kova-boot-exit');
   setTimeout(() => {
     loader.remove();
-  }, 300);
+  }, 150);
 });
